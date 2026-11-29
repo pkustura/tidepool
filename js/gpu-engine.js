@@ -16,6 +16,17 @@ import {
 
 export const PARTICLE_BYTES = 24;
 
+// Fill a Colony's arrays from raw 24-byte particle records (f32 and u32 views
+// of the same memory).
+function decodeParticles(c, f, u){
+  for (let i = 0; i < c.n; i++){
+    const o = i * 6;
+    c.px[i] = f[o]; c.py[i] = f[o+1];
+    c.vx[i] = f[o+2]; c.vy[i] = f[o+3];
+    c.kind[i] = u[o+4];
+  }
+}
+
 export async function createGpuEngine(canvas){
   try {
     if (!navigator.gpu) return { ok: false, reason: 'WebGPU not supported' };
@@ -188,12 +199,7 @@ function makeEngine(canvas, device, context, format){
     const u = new Uint32Array(f.buffer);
     staging.unmap();
     staging.destroy();
-    for (let i = 0; i < count; i++){
-      const o = i * 6;
-      colony.px[i] = f[o]; colony.py[i] = f[o+1];
-      colony.vx[i] = f[o+2]; colony.vy[i] = f[o+3];
-      colony.kind[i] = u[o+4];
-    }
+    decodeParticles(colony, f, u);
     return colony;
   }
 
@@ -215,12 +221,7 @@ function makeEngine(canvas, device, context, format){
     const f = new Float32Array(pStage.getMappedRange().slice(0, pBytes));
     const u = new Uint32Array(f.buffer);
     csStage.destroy(); pStage.destroy();
-    for (let i = 0; i < count; i++){
-      const o = i * 6;
-      sorted.px[i] = f[o]; sorted.py[i] = f[o+1];
-      sorted.vx[i] = f[o+2]; sorted.vy[i] = f[o+3];
-      sorted.kind[i] = u[o+4];
-    }
+    decodeParticles(sorted, f, u);
     return { cellStart: cs, sorted };
   }
 

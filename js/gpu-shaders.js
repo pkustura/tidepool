@@ -36,25 +36,13 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>){
 }
 `;
 
-// Scan level 1: each 256-thread workgroup does a Blelloch exclusive scan of
-// 512 counts, writes the block total to blockSums.
-export const SCAN_BLOCKS_WGSL = PARAMS_WGSL + /* wgsl */`
-@group(0) @binding(0) var<uniform> P: Params;
-@group(0) @binding(1) var<storage, read_write> cellCount: array<atomic<u32>>;
-@group(0) @binding(2) var<storage, read_write> cellStart: array<u32>;
-@group(0) @binding(3) var<storage, read_write> blockSums: array<u32>;
-
+// Shared by both scan levels: Blelloch exclusive scan of the 512-entry
+// workgroup array `tmp` by 256 threads. Returns the total of all 512 entries.
+// Must be called from uniform control flow (it contains barriers).
+const SCAN512_WGSL = /* wgsl */`
 var<workgroup> tmp: array<u32, 512>;
 
-@compute @workgroup_size(256)
-fn main(@builtin(local_invocation_id) lid: vec3<u32>, @builtin(workgroup_id) wid: vec3<u32>){
-  let t = lid.x;
-  let base = wid.x * 512u;
-  let a = base + 2u * t;
-  let b = a + 1u;
-  tmp[2u * t]      = select(0u, atomicLoad(&cellCount[a]), a < P.numCells);
-  tmp[2u * t + 1u] = select(0u, atomicLoad(&cellCount[b]), b < P.numCells);
-  // up-sweep
+fn scan512(t: u32) -> u32 {
   var offset = 1u;
   for (var d = 256u; d > 0u; d = d >> 1u){
     workgroupBarrier();
@@ -64,53 +52,9 @@ fn main(@builtin(local_invocation_id) lid: vec3<u32>, @builtin(workgroup_id) wid
       tmp[bi] = tmp[bi] + tmp[ai];
     }
     offset = offset << 1u;
-  }
-  if (t == 0u){
-    blockSums[wid.x] = tmp[511];
-    tmp[511] = 0u;
-  }
-  // down-sweep
-  for (var d = 1u; d <= 256u; d = d << 1u){
-    offset = offset >> 1u;
-    workgroupBarrier();
-    if (t < d){
-      let ai = offset * (2u * t + 1u) - 1u;
-      let bi = offset * (2u * t + 2u) - 1u;
-      let v = tmp[ai];
-      tmp[ai] = tmp[bi];
-      tmp[bi] = tmp[bi] + v;
-    }
   }
   workgroupBarrier();
-  if (a < P.numCells) { cellStart[a] = tmp[2u * t]; }
-  if (b < P.numCells) { cellStart[b] = tmp[2u * t + 1u]; }
-}
-`;
-
-// Scan level 2: one workgroup exclusive-scans the block totals in place
-// (at most 512 blocks; 90,000 cells need 176).
-export const SCAN_TOTALS_WGSL = PARAMS_WGSL + /* wgsl */`
-@group(0) @binding(0) var<storage, read_write> blockSums: array<u32>;
-
-var<workgroup> tmp: array<u32, 512>;
-
-@compute @workgroup_size(256)
-fn main(@builtin(local_invocation_id) lid: vec3<u32>){
-  let t = lid.x;
-  // blockSums is allocated with 512 entries; unused tail entries are never
-  // read back, so stale values there only affect unused outputs.
-  tmp[2u * t]      = blockSums[2u * t];
-  tmp[2u * t + 1u] = blockSums[2u * t + 1u];
-  var offset = 1u;
-  for (var d = 256u; d > 0u; d = d >> 1u){
-    workgroupBarrier();
-    if (t < d){
-      let ai = offset * (2u * t + 1u) - 1u;
-      let bi = offset * (2u * t + 2u) - 1u;
-      tmp[bi] = tmp[bi] + tmp[ai];
-    }
-    offset = offset << 1u;
-  }
+  let total = tmp[511];
   if (t == 0u) { tmp[511] = 0u; }
   for (var d = 1u; d <= 256u; d = d << 1u){
     offset = offset >> 1u;
@@ -124,6 +68,44 @@ fn main(@builtin(local_invocation_id) lid: vec3<u32>){
     }
   }
   workgroupBarrier();
+  return total;
+}
+`;
+
+// Scan level 1: each 256-thread workgroup scans 512 counts and writes the
+// block total to blockSums.
+export const SCAN_BLOCKS_WGSL = PARAMS_WGSL + SCAN512_WGSL + /* wgsl */`
+@group(0) @binding(0) var<uniform> P: Params;
+@group(0) @binding(1) var<storage, read_write> cellCount: array<atomic<u32>>;
+@group(0) @binding(2) var<storage, read_write> cellStart: array<u32>;
+@group(0) @binding(3) var<storage, read_write> blockSums: array<u32>;
+
+@compute @workgroup_size(256)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>, @builtin(workgroup_id) wid: vec3<u32>){
+  let t = lid.x;
+  let a = wid.x * 512u + 2u * t;
+  let b = a + 1u;
+  tmp[2u * t]      = select(0u, atomicLoad(&cellCount[a]), a < P.numCells);
+  tmp[2u * t + 1u] = select(0u, atomicLoad(&cellCount[b]), b < P.numCells);
+  let total = scan512(t);
+  if (t == 0u) { blockSums[wid.x] = total; }
+  if (a < P.numCells) { cellStart[a] = tmp[2u * t]; }
+  if (b < P.numCells) { cellStart[b] = tmp[2u * t + 1u]; }
+}
+`;
+
+// Scan level 2: one workgroup exclusive-scans the block totals in place
+// (blockSums has 512 entries; 90,000 cells need 176; stale tail entries only
+// affect unused outputs).
+export const SCAN_TOTALS_WGSL = SCAN512_WGSL + /* wgsl */`
+@group(0) @binding(0) var<storage, read_write> blockSums: array<u32>;
+
+@compute @workgroup_size(256)
+fn main(@builtin(local_invocation_id) lid: vec3<u32>){
+  let t = lid.x;
+  tmp[2u * t]      = blockSums[2u * t];
+  tmp[2u * t + 1u] = blockSums[2u * t + 1u];
+  scan512(t);
   blockSums[2u * t]      = tmp[2u * t];
   blockSums[2u * t + 1u] = tmp[2u * t + 1u];
 }

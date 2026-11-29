@@ -1,4 +1,4 @@
-import { state, rules, world, pointer, seedColony, scatterColony, makeRules, initMass, initWeights } from './sim.js';
+import { state, rules, world, pointer, gridDims, seedColony, scatterColony, makeRules, initMass, initWeights } from './sim.js';
 import { camera, view, fitCamera } from './camera.js';
 import { createCpuEngine } from './cpu-engine.js';
 import { createGpuEngine } from './gpu-engine.js';
@@ -116,7 +116,7 @@ window.__prof = { step: 0, draw: 0, frames: 0 };
 // Test hook; the API is listed in the plan and kept stable.
 window.__sim = {
   state, rules, camera, pointer, newColony, applyDynamics,
-  setEngine,
+  setEngine, gridDims,
   get engine(){ return engine; },
   stepN(n){ for (let i=0;i<n;i++) engine.step(); },
   particles(){ return engine.readParticles(); },
