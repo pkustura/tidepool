@@ -1,6 +1,6 @@
 // WGSL source strings, exported by name.
 
-// Params uniform, shared by every pass. 24 words = 96 bytes; the JS packing
+// Params uniform, shared by every pass. 28 words = 112 bytes; the JS packing
 // in gpu-engine.js (writeParams) must match this order.
 export const PARAMS_WGSL = /* wgsl */`
 struct Params {
@@ -10,6 +10,7 @@ struct Params {
   forceScale: f32, wallMargin: f32, wallForce: f32, wallDamp: f32,
   stirX: f32, stirY: f32, stirRadius: f32, stirStrength: f32,
   stirActive: u32, numCells: u32, pad0: u32, pad1: u32,
+  invCol: f32, invMidSpan: f32, invFarSpan: f32, pad2: f32,
 }
 struct Particle { pos: vec2<f32>, vel: vec2<f32>, kind: u32, pad: u32 }
 `;
@@ -141,5 +142,99 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>){
   let i = gid.x;
   if (i >= P.n) { return; }
   dst[cellStart[cellOf[i]] + rank[i]] = src[i];
+}
+`;
+
+// Force + integrate: one thread per sorted index i. Mirrors the CPU step()
+// (js/cpu-engine.js) in the same order: pair forces, stir, integration, walls,
+// clamp, inelastic edge stop. The CPU applies each pair force to both
+// particles via a half-stencil; here thread i scans the full 3x3 neighborhood
+// (its own cell included) and accumulates only its own force from its own
+// matrix row, which gives the same force on i.
+export const FORCE_WGSL = PARAMS_WGSL + /* wgsl */`
+@group(0) @binding(0) var<uniform> P: Params;
+@group(0) @binding(1) var<storage, read> src: array<Particle>;
+@group(0) @binding(2) var<storage, read_write> dst: array<Particle>;
+@group(0) @binding(3) var<storage, read> cellStart: array<u32>;
+@group(0) @binding(4) var<storage, read> nearRule: array<f32>;
+@group(0) @binding(5) var<storage, read> farRule: array<f32>;
+@group(0) @binding(6) var<storage, read> mass: array<f32>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>){
+  let i = gid.x;
+  if (i >= P.n) { return; }
+  let me = src[i];
+  let pos = me.pos;
+  var vel = me.vel;
+  let ki = me.kind;
+  let row = ki * P.groupCount;
+  let reach2 = P.reach * P.reach;
+
+  let cx = i32(clamp(floor(pos.x * P.invCellSize), 0.0, f32(P.cols - 1u)));
+  let cy = i32(clamp(floor(pos.y * P.invCellSize), 0.0, f32(P.rows - 1u)));
+  let cols = i32(P.cols);
+  let rows = i32(P.rows);
+  var force = vec2<f32>(0.0, 0.0);
+  for (var oy = -1; oy <= 1; oy++){
+    let ny = cy + oy;
+    if (ny < 0 || ny >= rows) { continue; }
+    for (var ox = -1; ox <= 1; ox++){
+      let nx = cx + ox;
+      if (nx < 0 || nx >= cols) { continue; }
+      let c = u32(ny * cols + nx);
+      let end = cellStart[c + 1u];
+      for (var j = cellStart[c]; j < end; j++){
+        let o = src[j];
+        let dd = o.pos - pos;
+        let d2 = dot(dd, dd);
+        if (d2 > reach2 || d2 < 0.0001) { continue; }
+        let d = sqrt(d2);
+        let invD = 1.0 / d;
+        var f: f32;
+        if (d < P.collisionR){
+          f = d * P.invCol - 1.0;
+        } else if (d < P.mid){
+          let t = (d - P.collisionR) * P.invMidSpan;
+          f = nearRule[row + o.kind] * (1.0 - abs(2.0 * t - 1.0));
+        } else {
+          let t = (d - P.mid) * P.invFarSpan;
+          f = farRule[row + o.kind] * (1.0 - abs(2.0 * t - 1.0));
+        }
+        force += dd * (f * invD);
+      }
+    }
+  }
+
+  // pointer stir (tangential swirl), applied to velocity before integration
+  if (P.stirActive != 0u){
+    let ds = pos - vec2<f32>(P.stirX, P.stirY);
+    let d2b = dot(ds, ds);
+    if (d2b < P.stirRadius * P.stirRadius && d2b > 1.0){
+      let db = sqrt(d2b);
+      let falloff = 1.0 - db / P.stirRadius;
+      let u = ds * (1.0 / db);
+      let sAcc = (P.stirStrength / mass[ki]) * falloff;
+      vel.x += -u.y * sAcc;
+      vel.y += u.x * sAcc;
+    }
+  }
+
+  vel = (vel + force * (P.forceScale / mass[ki])) * P.momentum;
+  let np = pos + vel;
+  let hi = vec2<f32>(P.worldW, P.worldH);
+  let keep = 1.0 - P.wallDamp;
+  let wf = P.wallForce * 0.1;
+  if (np.x < P.wallMargin){ vel.x += (P.wallMargin - np.x) * wf; if (vel.x < 0.0) { vel.x *= keep; } }
+  if (np.x > hi.x - P.wallMargin){ vel.x -= (np.x - (hi.x - P.wallMargin)) * wf; if (vel.x > 0.0) { vel.x *= keep; } }
+  if (np.y < P.wallMargin){ vel.y += (P.wallMargin - np.y) * wf; if (vel.y < 0.0) { vel.y *= keep; } }
+  if (np.y > hi.y - P.wallMargin){ vel.y -= (np.y - (hi.y - P.wallMargin)) * wf; if (vel.y > 0.0) { vel.y *= keep; } }
+
+  let outPos = min(hi - vec2<f32>(2.0), max(vec2<f32>(2.0), pos + vel));
+  if (outPos.x <= 2.0 && vel.x < 0.0) { vel.x = 0.0; }
+  if (outPos.x >= hi.x - 2.0 && vel.x > 0.0) { vel.x = 0.0; }
+  if (outPos.y <= 2.0 && vel.y < 0.0) { vel.y = 0.0; }
+  if (outPos.y >= hi.y - 2.0 && vel.y > 0.0) { vel.y = 0.0; }
+  dst[i] = Particle(outPos, vel, ki, 0u);
 }
 `;

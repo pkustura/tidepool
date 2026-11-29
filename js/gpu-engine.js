@@ -3,7 +3,8 @@
 // @16, 4 bytes padding. particlesA is the integration output (also drawn);
 // particlesB holds the cell-sorted copy. Compute and render passes arrive in
 // later tasks. Each step() bins particles into a uniform grid (atomic counts),
-// exclusive-scans the counts into cellStart, and scatters A into B in cell order.
+// exclusive-scans the counts into cellStart, scatters A into B in cell order,
+// then the force pass reads B and writes the integrated particles back to A.
 import { view } from './camera.js';
 import {
   state, rules, world, pointer, gridDims,
@@ -11,7 +12,7 @@ import {
   WALL_MARGIN, WALL_FORCE, WALL_DAMP, FORCE_SCALE
 } from './sim.js';
 import {
-  BIN_WGSL, SCAN_BLOCKS_WGSL, SCAN_TOTALS_WGSL, SCAN_ADD_WGSL, SCATTER_WGSL
+  BIN_WGSL, SCAN_BLOCKS_WGSL, SCAN_TOTALS_WGSL, SCAN_ADD_WGSL, SCATTER_WGSL, FORCE_WGSL
 } from './gpu-shaders.js';
 
 export const PARTICLE_BYTES = 24;
@@ -51,14 +52,16 @@ function makeEngine(canvas, device, context, format){
   let encoder = null;
 
   // Grid storage (setGrid) and per-particle sort scratch (allocate).
-  let cols = 1, rows = 1, numCells = 1, numBlocks = 1;
+  let cols = 1, rows = 1, numCells = 1, numBlocks = 1, cellSize = 20, invCellSize = 1 / 20;
   let cellCount = null, cellStart = null, blockSums = null;
   let cellOf = null, rank = null;
   let bindGroups = null;     // rebuilt lazily whenever a buffer is replaced
-  let paramsDirty = true;    // upload params on the first step since a submit
-  const paramsBuf = device.createBuffer({ label: 'params', size: 96,
+  let paramsDirty = true;    // upload params and rules on the first step since a submit
+  let ruleGroups = 0;        // groupCount the near/far/mass buffers are sized for
+  let nearBuf = null, farBuf = null, massBuf = null;
+  const paramsBuf = device.createBuffer({ label: 'params', size: 112,
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const paramsData = new ArrayBuffer(96);
+  const paramsData = new ArrayBuffer(112);
   const pf = new Float32Array(paramsData), pu = new Uint32Array(paramsData);
 
   const pipe = (label, code) => device.createComputePipeline({ label, layout: 'auto',
@@ -68,6 +71,7 @@ function makeEngine(canvas, device, context, format){
   const scanTotalsPipe = pipe('scanTotals', SCAN_TOTALS_WGSL);
   const scanAddPipe = pipe('scanAdd', SCAN_ADD_WGSL);
   const scatterPipe = pipe('scatter', SCATTER_WGSL);
+  const forcePipe = pipe('force', FORCE_WGSL);
 
   function storage(label, bytes, extra = 0){
     return device.createBuffer({ label, size: Math.max(16, bytes), usage: STORAGE | extra });
@@ -111,6 +115,7 @@ function makeEngine(canvas, device, context, format){
       throw new Error('grid too large: ' + dims.cols + ' x ' + dims.rows);
     submit();  // pending passes may reference the buffers replaced below
     cols = dims.cols; rows = dims.rows;
+    cellSize = dims.cellSize; invCellSize = 1 / dims.cellSize;
     numCells = cols * rows;
     numBlocks = Math.ceil(numCells / 512);
     for (const b of [cellCount, cellStart, blockSums]) if (b) b.destroy();
@@ -122,15 +127,30 @@ function makeEngine(canvas, device, context, format){
   }
 
   function writeParams(){
-    const cellSize = gridDims().cellSize;
     const reach = state.reach;
-    pf.set([world.w, world.h, cellSize, 1 / cellSize], 0);
+    const mid = COLLISION_R + (reach - COLLISION_R) * 0.5;
+    pf.set([world.w, world.h, cellSize, invCellSize], 0);
     pu.set([cols, rows, n, state.groupCount], 4);
-    pf.set([reach, COLLISION_R, COLLISION_R + (reach - COLLISION_R) * 0.5, state.momentum], 8);
+    pf.set([reach, COLLISION_R, mid, state.momentum], 8);
     pf.set([FORCE_SCALE, WALL_MARGIN, WALL_FORCE, WALL_DAMP], 12);
     pf.set([pointer.x, pointer.y, STIR_RADIUS, STIR_STRENGTH], 16);
     pu.set([pointer.active ? 1 : 0, numCells, 0, 0], 20);
+    pf.set([1 / COLLISION_R, 1 / (mid - COLLISION_R), 1 / (reach - mid), 0], 24);
     device.queue.writeBuffer(paramsBuf, 0, paramsData);
+    // groupCount varies per colony: resize the rule buffers (and bind groups) to match
+    const g = state.groupCount;
+    if (g !== ruleGroups || !nearBuf){
+      for (const b of [nearBuf, farBuf, massBuf]) if (b) b.destroy();
+      const COPY = GPUBufferUsage.COPY_DST;
+      nearBuf = storage('near', g * g * 4, COPY);
+      farBuf = storage('far', g * g * 4, COPY);
+      massBuf = storage('mass', g * 4, COPY);
+      ruleGroups = g;
+      bindGroups = null;
+    }
+    device.queue.writeBuffer(nearBuf, 0, rules.near, 0, g * g);
+    device.queue.writeBuffer(farBuf, 0, rules.far, 0, g * g);
+    device.queue.writeBuffer(massBuf, 0, rules.mass, 0, g);
   }
 
   function makeBindGroups(){
@@ -141,7 +161,8 @@ function makeEngine(canvas, device, context, format){
       scanBlocks: bg(scanBlocksPipe, [paramsBuf, cellCount, cellStart, blockSums]),
       scanTotals: bg(scanTotalsPipe, [blockSums]),
       scanAdd: bg(scanAddPipe, [paramsBuf, cellStart, blockSums]),
-      scatter: bg(scatterPipe, [paramsBuf, particlesA, particlesB, cellStart, cellOf, rank])
+      scatter: bg(scatterPipe, [paramsBuf, particlesA, particlesB, cellStart, cellOf, rank]),
+      force: bg(forcePipe, [paramsBuf, particlesB, particlesA, cellStart, nearBuf, farBuf, massBuf])
     };
   }
 
@@ -158,6 +179,7 @@ function makeEngine(canvas, device, context, format){
     pass.setPipeline(scanTotalsPipe); pass.setBindGroup(0, bindGroups.scanTotals); pass.dispatchWorkgroups(1);
     pass.setPipeline(scanAddPipe);    pass.setBindGroup(0, bindGroups.scanAdd);    pass.dispatchWorkgroups(numBlocks);
     pass.setPipeline(scatterPipe);    pass.setBindGroup(0, bindGroups.scatter);    pass.dispatchWorkgroups(groups);
+    pass.setPipeline(forcePipe);      pass.setBindGroup(0, bindGroups.force);      pass.dispatchWorkgroups(groups);
     pass.end();
   }
 
@@ -229,8 +251,8 @@ function makeEngine(canvas, device, context, format){
     encoder = null;
     if (particlesA) particlesA.destroy();
     if (particlesB) particlesB.destroy();
-    for (const b of [cellCount, cellStart, blockSums, cellOf, rank, paramsBuf]) if (b) b.destroy();
-    cellCount = cellStart = blockSums = cellOf = rank = null;
+    for (const b of [cellCount, cellStart, blockSums, cellOf, rank, paramsBuf, nearBuf, farBuf, massBuf]) if (b) b.destroy();
+    cellCount = cellStart = blockSums = cellOf = rank = nearBuf = farBuf = massBuf = null;
     bindGroups = null;
     particlesA = particlesB = null;
     capacity = n = 0;
