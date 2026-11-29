@@ -4,6 +4,15 @@ import { camera, view, screenToWorld } from './camera.js';
 // Mouse pan, wheel zoom, shift-drag stir and touch gestures. Listeners sit on
 // the canvas layer so they work whichever canvas is showing.
 export function attachInput(layer){
+  // Never let the browser zoom the page itself. iOS Safari fires its own
+  // gesture events for pinches (and ignores user-scalable=no), and desktop
+  // trackpad pinches arrive as ctrl+wheel; the app's own zoom lives in the
+  // layer's handlers below, so cancelling the page-level default is safe.
+  for (const type of ['gesturestart', 'gesturechange', 'gestureend']){
+    document.addEventListener(type, (e) => e.preventDefault(), { passive: false });
+  }
+  window.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+
   function pointerPos(e){
     const r = layer.getBoundingClientRect();
     const sx = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
