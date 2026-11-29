@@ -69,15 +69,29 @@ function resize(){
 // resizes included.
 new ResizeObserver(resize).observe(layer);
 
-// Background color for the trail wash, read from CSS once and again when
-// the OS color scheme flips (the stylesheet swaps --bg on that query).
+// Theme: dark by default, chosen from the panel, remembered per browser.
+// 'system' removes the attribute so the stylesheet follows the OS setting.
+const THEME_KEY = 'tidepool-theme';
+try {
+  const saved = localStorage.getItem(THEME_KEY);
+  if (saved === 'dark' || saved === 'light' || saved === 'system') state.theme = saved;
+} catch {}
+function applyTheme(theme){
+  if (theme === 'system') document.documentElement.removeAttribute('data-theme');
+  else document.documentElement.setAttribute('data-theme', theme);
+  try { localStorage.setItem(THEME_KEY, theme); } catch {}
+  readBg();
+}
+
+// Background color for the trail wash, read from CSS on startup, on a theme
+// change, and when the OS color scheme flips (the stylesheet swaps --bg).
 let bgRgb = [0xED, 0xF1, 0xEA];
 function readBg(){
   const css = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   const v = parseInt((css.length === 7 ? css : '#edf1ea').replace('#',''), 16);
   bgRgb = [(v>>16)&255, (v>>8)&255, v&255];
 }
-readBg();
+applyTheme(state.theme);
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readBg);
 
 // Live particle count, for the readout.
@@ -136,7 +150,8 @@ const ui = buildUI({
     initMass(state.groupCount);
     initWeights(state.groupCount);
     loadColony(seedColony(state.population));
-  }
+  },
+  onTheme: applyTheme
 });
 
 let stepAcc = 0;

@@ -89,6 +89,9 @@ export function buildUI(handlers){
   // being cleared. High = long comet trails, low = crisp dots.
   pane.addBinding(state, 'trailAlpha', { label: 'Trail', min: 0.02, max: 1, step: 0.01 });
 
+  pane.addBinding(state, 'theme', { label: 'Theme', options: { Dark: 'dark', Light: 'light', System: 'system' } })
+    .on('change', (ev) => handlers.onTheme(ev.value));
+
   const dynFolder = pane.addFolder({ title: 'Dynamics', expanded: !isNarrow });
   // Rebuilt when the engine changes, since the limit depends on it. index 0
   // keeps it first in the folder.
