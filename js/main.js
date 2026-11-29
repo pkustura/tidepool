@@ -1,12 +1,39 @@
 import { state, rules, world, pointer, seedColony, scatterColony, makeRules, initMass, initWeights } from './sim.js';
 import { camera, view, fitCamera } from './camera.js';
 import { createCpuEngine } from './cpu-engine.js';
+import { createGpuEngine } from './gpu-engine.js';
 import { attachInput } from './input.js';
 import { buildUI } from './ui.js';
 
 const canvas = document.getElementById('pool');
 const layer = document.getElementById('canvasLayer');
-const engine = createCpuEngine(canvas);
+const gpuCanvas = document.getElementById('poolGpu');
+let engine = createCpuEngine(canvas);
+let gpuEngine = null;
+const cpuEngine = engine;
+
+// Switch the active engine. Resolves false (keeping the current engine) when
+// the requested one is unavailable.
+async function setEngine(name){
+  if (name === engine.name) return true;
+  let next;
+  if (name === 'cpu') next = cpuEngine;
+  else if (name === 'webgpu'){
+    if (!gpuEngine){
+      const r = await createGpuEngine(gpuCanvas);
+      if (!r.ok) return false;
+      gpuEngine = r.engine;
+    }
+    next = gpuEngine;
+  } else return false;
+  engine = next;
+  canvas.hidden = name !== 'cpu';
+  gpuCanvas.hidden = name !== 'webgpu';
+  engine.setGrid();   // dynamics may have changed while it was inactive
+  engine.resize();
+  loadColony(seedColony(state.population));
+  return true;
+}
 
 function resize(){
   const r = layer.getBoundingClientRect();
@@ -87,6 +114,8 @@ window.__prof = { step: 0, draw: 0, frames: 0 };
 // Test hook; the API is listed in the plan and kept stable.
 window.__sim = {
   state, rules, camera, pointer, newColony, applyDynamics,
+  setEngine,
+  get engine(){ return engine; },
   stepN(n){ for (let i=0;i<n;i++) engine.step(); },
   particles(){ return engine.readParticles(); }
 };

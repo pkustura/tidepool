@@ -16,6 +16,7 @@ async page => {
     }
     const sim = window.__sim;
     sim.state.paused = true;
+    if (sim.setEngine) await sim.setEngine('cpu');
     Object.assign(sim.state, { groupCount: 5, population: 5000, reach: 35, spaceSize: 1600, momentum: 0.75, timeScale: 1 });
     sim.applyDynamics();
 

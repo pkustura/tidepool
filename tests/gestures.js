@@ -9,7 +9,7 @@ async page => {
     const sim = window.__sim;
     const cam = sim.camera, ptr = sim.pointer;
     sim.state.paused = true;
-    const canvas = document.getElementById('pool');
+    const canvas = document.getElementById('canvasLayer');
     const r = canvas.getBoundingClientRect();
     const W = r.width, H = r.height;
     const out = {};
