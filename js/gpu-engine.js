@@ -1,18 +1,20 @@
 // WebGPU engine behind the Engine interface. Particles live in two storage
 // buffers of 24-byte records: pos vec2<f32> @0, vel vec2<f32> @8, kind u32
 // @16, 4 bytes padding. particlesA is the integration output (also drawn);
-// particlesB holds the cell-sorted copy. Compute and render passes arrive in
-// later tasks. Each step() bins particles into a uniform grid (atomic counts),
-// exclusive-scans the counts into cellStart, scatters A into B in cell order,
+// particlesB holds the cell-sorted copy. Each step() bins particles into a
+// uniform grid (atomic counts), exclusive-scans the counts into cellStart, scatters A into B in cell order,
 // then the force pass reads B and writes the integrated particles back to A.
-import { view } from './camera.js';
+// draw() fades a trail texture toward the background, draws the dots and the
+// stir ring into it, copies it to the canvas and submits the frame's commands.
+import { camera, view } from './camera.js';
 import {
-  state, rules, world, pointer, gridDims,
+  state, rules, world, pointer, gridDims, PALETTE,
   COLLISION_R, STIR_RADIUS, STIR_STRENGTH,
   WALL_MARGIN, WALL_FORCE, WALL_DAMP, FORCE_SCALE
 } from './sim.js';
 import {
-  BIN_WGSL, SCAN_BLOCKS_WGSL, SCAN_TOTALS_WGSL, SCAN_ADD_WGSL, SCATTER_WGSL, FORCE_WGSL
+  BIN_WGSL, SCAN_BLOCKS_WGSL, SCAN_TOTALS_WGSL, SCAN_ADD_WGSL, SCATTER_WGSL, FORCE_WGSL,
+  RENDER_WGSL
 } from './gpu-shaders.js';
 
 export const PARTICLE_BYTES = 24;
@@ -37,7 +39,8 @@ export async function createGpuEngine(canvas){
     const context = canvas.getContext('webgpu');
     if (!context) return { ok: false, reason: 'No WebGPU canvas context' };
     const format = navigator.gpu.getPreferredCanvasFormat();
-    context.configure({ device, format, alphaMode: 'opaque' });
+    context.configure({ device, format, alphaMode: 'opaque',
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST });
     return { ok: true, engine: makeEngine(canvas, device, context, format) };
   } catch (e) {
     return { ok: false, reason: String(e && e.message || e) };
@@ -73,6 +76,28 @@ function makeEngine(canvas, device, context, format){
   const scatterPipe = pipe('scatter', SCATTER_WGSL);
   const forcePipe = pipe('force', FORCE_WGSL);
 
+  // Render state: trail texture (recreated by resize), one uniform block and
+  // three pipelines from one module. All blend with src-alpha / one-minus-src-alpha
+  // on color and leave destination alpha alone.
+  let trail = null, trailView = null, trailFresh = true;
+  const renderBuf = device.createBuffer({ label: 'render', size: 160,
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const renderData = new Float32Array(40);
+  PALETTE.forEach((c, i) => {
+    const v = parseInt(c.hex.slice(1), 16);
+    renderData.set([(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255, 1], 16 + i * 4);
+  });
+  const renderModule = device.createShaderModule({ label: 'render', code: RENDER_WGSL });
+  const blend = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha', operation: 'add' },
+                  alpha: { srcFactor: 'zero', dstFactor: 'one', operation: 'add' } };
+  const renderPipe = (label, vs, fs) => device.createRenderPipeline({ label, layout: 'auto',
+    vertex: { module: renderModule, entryPoint: vs },
+    fragment: { module: renderModule, entryPoint: fs, targets: [{ format, blend }] },
+    primitive: { topology: 'triangle-list' } });
+  const fadePipe = renderPipe('fade', 'fadeVs', 'fadeFs');
+  const dotPipe = renderPipe('dots', 'dotVs', 'dotFs');
+  const ringPipe = renderPipe('ring', 'ringVs', 'ringFs');
+
   function storage(label, bytes, extra = 0){
     return device.createBuffer({ label, size: Math.max(16, bytes), usage: STORAGE | extra });
   }
@@ -84,6 +109,7 @@ function makeEngine(canvas, device, context, format){
     if (rank) rank.destroy();
     capacity = cap;
     bindGroups = null;
+    dotBG = null;
     cellOf = storage('cellOf', cap * 4);
     rank = storage('rank', cap * 4);
     const size = Math.max(PARTICLE_BYTES, cap * PARTICLE_BYTES);
@@ -193,12 +219,57 @@ function makeEngine(canvas, device, context, format){
     paramsDirty = true;
   }
 
-  // No rendering yet: just submit whatever was recorded this frame.
-  function draw(){ submit(); }
+  const uni = { binding: 0, resource: { buffer: renderBuf } };
+  const fadeBG = device.createBindGroup({ layout: fadePipe.getBindGroupLayout(0), entries: [uni] });
+  const ringBG = device.createBindGroup({ layout: ringPipe.getBindGroupLayout(0), entries: [uni] });
+  let dotBG = null;   // reads particlesA, so rebuilt when allocate() replaces it
+
+  // Record the render passes and submit everything recorded since the last
+  // submit (steps included): one submit per frame.
+  function draw(frame){
+    if (!trail){ submit(); return; }
+    const s = view.dpr * camera.zoom;
+    renderData.set([s, view.dpr * (view.w / 2 - camera.cx * camera.zoom),
+      view.dpr * (view.h / 2 - camera.cy * camera.zoom), Math.max(1.6 * s, 0.75),
+      trail.width, trail.height, STIR_RADIUS * s, view.dpr / 2,
+      pointer.x, pointer.y, 0, 0,
+      frame.bg[0] / 255, frame.bg[1] / 255, frame.bg[2] / 255, 1 - frame.trailAlpha], 0);
+    device.queue.writeBuffer(renderBuf, 0, renderData);
+    if (n > 0 && !dotBG) dotBG = device.createBindGroup({ layout: dotPipe.getBindGroupLayout(0),
+      entries: [uni, { binding: 1, resource: { buffer: particlesA } }] });
+    const enc = getEncoder();
+    const clear = trailFresh;
+    trailFresh = false;
+    const pass = enc.beginRenderPass({ label: 'draw', colorAttachments: [{
+      view: trailView,
+      loadOp: clear ? 'clear' : 'load',
+      clearValue: { r: frame.bg[0] / 255, g: frame.bg[1] / 255, b: frame.bg[2] / 255, a: 1 },
+      storeOp: 'store' }] });
+    if (!clear){
+      pass.setPipeline(fadePipe); pass.setBindGroup(0, fadeBG); pass.draw(3);
+    }
+    if (n > 0){
+      pass.setPipeline(dotPipe); pass.setBindGroup(0, dotBG); pass.draw(6, n);
+    }
+    if (pointer.active){
+      pass.setPipeline(ringPipe); pass.setBindGroup(0, ringBG); pass.draw(6);
+    }
+    pass.end();
+    enc.copyTextureToTexture({ texture: trail }, { texture: context.getCurrentTexture() },
+      [trail.width, trail.height]);
+    submit();
+  }
 
   function resize(){
-    canvas.width = Math.max(1, Math.round(view.w * view.dpr));
-    canvas.height = Math.max(1, Math.round(view.h * view.dpr));
+    const w = Math.round(view.w * view.dpr), h = Math.round(view.h * view.dpr);
+    if (w < 1 || h < 1) return;   // never create a zero-size texture
+    canvas.width = w;
+    canvas.height = h;
+    if (trail) trail.destroy();
+    trail = device.createTexture({ label: 'trail', size: [w, h], format,
+      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+    trailView = trail.createView();
+    trailFresh = true;
   }
 
   async function flush(){
@@ -249,9 +320,12 @@ function makeEngine(canvas, device, context, format){
 
   function destroy(){
     encoder = null;
+    if (trail) trail.destroy();
+    trail = trailView = null;
+    dotBG = null;
     if (particlesA) particlesA.destroy();
     if (particlesB) particlesB.destroy();
-    for (const b of [cellCount, cellStart, blockSums, cellOf, rank, paramsBuf, nearBuf, farBuf, massBuf]) if (b) b.destroy();
+    for (const b of [cellCount, cellStart, blockSums, cellOf, rank, paramsBuf, renderBuf, nearBuf, farBuf, massBuf]) if (b) b.destroy();
     cellCount = cellStart = blockSums = cellOf = rank = nearBuf = farBuf = massBuf = null;
     bindGroups = null;
     particlesA = particlesB = null;

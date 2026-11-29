@@ -238,3 +238,87 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>){
   dst[i] = Particle(outPos, vel, ki, 0u);
 }
 `;
+
+// Render pass. One uniform block (R) drives all three pipelines:
+// scale/ox/oy map world units to device pixels (dpr * camera), canvasW/H are
+// the trail texture size in device pixels. Palette is indexed by kind % 6.
+// 40 words = 160 bytes; the packing in gpu-engine.js (draw) must match.
+export const RENDER_WGSL = /* wgsl */`
+struct Render {
+  scale: f32, ox: f32, oy: f32, dotR: f32,
+  canvasW: f32, canvasH: f32, ringR: f32, ringHalf: f32,
+  stirX: f32, stirY: f32, pad0: f32, pad1: f32,
+  bg: vec4<f32>,
+  palette: array<vec4<f32>, 6>,
+}
+struct Particle { pos: vec2<f32>, vel: vec2<f32>, kind: u32, pad: u32 }
+@group(0) @binding(0) var<uniform> R: Render;
+@group(0) @binding(1) var<storage, read> particles: array<Particle>;
+
+fn corner(v: u32) -> vec2<f32> {
+  // two triangles covering [-1,1]^2
+  var c = array<vec2<f32>, 6>(
+    vec2<f32>(-1.0, -1.0), vec2<f32>(1.0, -1.0), vec2<f32>(-1.0, 1.0),
+    vec2<f32>(-1.0, 1.0), vec2<f32>(1.0, -1.0), vec2<f32>(1.0, 1.0));
+  return c[v];
+}
+// device pixel position (y down) -> clip space
+fn toClip(p: vec2<f32>) -> vec4<f32> {
+  return vec4<f32>(p.x / R.canvasW * 2.0 - 1.0, 1.0 - p.y / R.canvasH * 2.0, 0.0, 1.0);
+}
+
+// Fade: full-screen triangle, background color at alpha 1 - trailAlpha.
+@vertex
+fn fadeVs(@builtin(vertex_index) v: u32) -> @builtin(position) vec4<f32> {
+  var p = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));
+  return vec4<f32>(p[v], 0.0, 1.0);
+}
+@fragment
+fn fadeFs() -> @location(0) vec4<f32> { return R.bg; }
+
+// Dots: one quad per particle, soft one-pixel edge.
+struct DotOut {
+  @builtin(position) pos: vec4<f32>,
+  @location(0) local: vec2<f32>,
+  @location(1) @interpolate(flat) color: vec3<f32>,
+}
+@vertex
+fn dotVs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> DotOut {
+  let p = particles[i];
+  let c = corner(v);
+  let half = R.dotR + 1.0;
+  let center = p.pos * R.scale + vec2<f32>(R.ox, R.oy);
+  var o: DotOut;
+  o.pos = toClip(center + c * half);
+  o.local = c * half;
+  o.color = R.palette[p.kind % 6u].rgb;
+  return o;
+}
+@fragment
+fn dotFs(in: DotOut) -> @location(0) vec4<f32> {
+  let a = clamp(R.dotR + 0.5 - length(in.local), 0.0, 1.0);
+  return vec4<f32>(in.color, a);
+}
+
+// Stir ring: one quad around the pointer, coverage from distance to the ring.
+struct RingOut {
+  @builtin(position) pos: vec4<f32>,
+  @location(0) local: vec2<f32>,
+}
+@vertex
+fn ringVs(@builtin(vertex_index) v: u32) -> RingOut {
+  let c = corner(v);
+  let half = R.ringR + R.ringHalf + 1.0;
+  let center = vec2<f32>(R.stirX, R.stirY) * R.scale + vec2<f32>(R.ox, R.oy);
+  var o: RingOut;
+  o.pos = toClip(center + c * half);
+  o.local = c * half;
+  return o;
+}
+@fragment
+fn ringFs(in: RingOut) -> @location(0) vec4<f32> {
+  let d = abs(length(in.local) - R.ringR);
+  let a = clamp(R.ringHalf + 0.5 - d, 0.0, 1.0) * 0.35;
+  return vec4<f32>(140.0 / 255.0, 140.0 / 255.0, 140.0 / 255.0, a);
+}
+`;
