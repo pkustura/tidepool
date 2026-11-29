@@ -126,7 +126,6 @@ const ui = buildUI({
 });
 
 let stepAcc = 0;
-window.__prof = { step: 0, draw: 0, frames: 0 };
 let frameSum = 0, frameCount = 0, lastT = 0, statT = 0;
 function loop(t){
   // Mean rAF interval over each 500 ms window, for the readout.
@@ -144,18 +143,13 @@ function loop(t){
     // multiple steps per frame, timeScale < 1 skips frames, so the same
     // dynamics can be examined slower or faster without changing them
     stepAcc += state.timeScale;
-    const t0 = performance.now();
     while (stepAcc >= 1){
       engine.step();
       state.generation++;
       stepAcc -= 1;
     }
-    window.__prof.step += performance.now() - t0;
   }
-  const t1 = performance.now();
   engine.draw({ trailAlpha: state.trailAlpha, bg: bgRgb });
-  window.__prof.draw += performance.now() - t1;
-  window.__prof.frames++;
   if (state.generation % 6 === 0){
     ui.setReadout({ population: colonyN, generation: state.generation });
   }
