@@ -85,8 +85,8 @@ export function buildUI(handlers){
 
   pane.addBinding(state, 'groupCount', { label: 'Group', min: 1, max: 6, step: 1 }).on('change', () => handlers.onNewColony());
 
-  // Render, not physics — how much the previous frame fades instead of
-  // being cleared. Low = long comet trails, high = crisp/no trail.
+  // Render, not physics: the frame fades by (1 - trailAlpha) instead of
+  // being cleared. High = long comet trails, low = crisp dots.
   pane.addBinding(state, 'trailAlpha', { label: 'Trail', min: 0.02, max: 1, step: 0.01 });
 
   const dynFolder = pane.addFolder({ title: 'Dynamics', expanded: !isNarrow });
@@ -96,7 +96,7 @@ export function buildUI(handlers){
   function buildPopulation(max){
     if (popBinding) popBinding.dispose();
     popBinding = dynFolder.addBinding(state, 'population', { label: 'Population', min: 200, max, step: 100, index: 0 })
-      .on('change', () => handlers.onPopulation());
+      .on('change', (ev) => { if (ev.last) handlers.onPopulation(); });   // reseed once per drag, not per input event
   }
   buildPopulation(state.engine === 'webgpu' ? GPU_MAX_POP : CPU_MAX_POP);
   dynFolder.addBinding(state, 'momentum', { label: 'Momentum', min: 0.5, max: 0.99, step: 0.01 });

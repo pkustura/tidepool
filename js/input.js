@@ -8,19 +8,13 @@ export function attachInput(layer){
     const r = layer.getBoundingClientRect();
     const sx = (e.touches ? e.touches[0].clientX : e.clientX) - r.left;
     const sy = (e.touches ? e.touches[0].clientY : e.clientY) - r.top;
-    // screen (CSS px) -> world space, so stir math stays in the same
-    // coordinates as particle positions regardless of pan/zoom
-    return {
-      x: camera.cx + (sx - view.w/2)/camera.zoom,
-      y: camera.cy + (sy - view.h/2)/camera.zoom
-    };
+    return screenToWorld(sx, sy);
   }
   layer.addEventListener('wheel', (e) => {
     e.preventDefault();
     const r = layer.getBoundingClientRect();
     const sx = e.clientX - r.left, sy = e.clientY - r.top;
-    const wx = camera.cx + (sx - view.w/2)/camera.zoom;
-    const wy = camera.cy + (sy - view.h/2)/camera.zoom;
+    const { x: wx, y: wy } = screenToWorld(sx, sy);
     const newZoom = clamp(camera.zoom * Math.exp(-e.deltaY*0.0015), MIN_ZOOM, MAX_ZOOM);
     camera.cx = wx - (sx - view.w/2)/newZoom;
     camera.cy = wy - (sy - view.h/2)/newZoom;

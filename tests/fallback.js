@@ -13,6 +13,7 @@ async page => {
   await p1.addInitScript(() => Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined }));
   await p1.goto('http://localhost:8934/index.html');
   await p1.waitForFunction(() => window.__sim && window.__sim.camera);
+  await p1.waitForFunction(() => (document.getElementById('engineNote') || {}).textContent);
   res.noGpu = await probe(p1);
   await p1.close();
 
@@ -20,6 +21,7 @@ async page => {
   const p2 = await page.context().newPage();
   await p2.goto('http://localhost:8934/index.html');
   await p2.waitForFunction(() => window.__sim && window.__sim.camera);
+  await p2.waitForFunction(() => window.__sim.engine.name === 'webgpu');
   res.before = await p2.evaluate(() => window.__sim.engine.name);
   await p2.evaluate(() => window.__sim.loseGpu());
   await p2.waitForTimeout(500);
@@ -27,7 +29,7 @@ async page => {
   res.lostStillRuns = await p2.evaluate(async () => { window.__sim.stepN(3); return (await window.__sim.particles()).n > 0; });
   await p2.close();
 
-  const pass = res.noGpu.engine === 'cpu' && res.noGpu.selectDisabled && res.noGpu.note === 'WebGPU unavailable'
+  const pass = res.noGpu.engine === 'cpu' && res.noGpu.selectDisabled && res.noGpu.note.startsWith('WebGPU unavailable')
     && res.before === 'webgpu'
     && res.lost.engine === 'cpu' && res.lost.selectDisabled && res.lost.note === 'WebGPU lost, using CPU' && res.lostStillRuns;
   return { pass, ...res };

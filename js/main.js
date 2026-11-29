@@ -15,7 +15,10 @@ const cpuEngine = engine;
 
 // Switch the active engine. Resolves false (keeping the current engine) when
 // the requested one is unavailable.
+let switchSeq = 0, switchWanted = '';
 async function setEngine(name){
+  const seq = ++switchSeq;   // a later call supersedes this one while it awaits
+  switchWanted = name;
   if (name === engine.name) return true;
   let next;
   if (name === 'cpu') next = cpuEngine;
@@ -23,8 +26,13 @@ async function setEngine(name){
     if (!gpuEngine){
       if (!gpuCreating) gpuCreating = createGpuEngine(gpuCanvas, onGpuLost);
       const r = await gpuCreating;
-      if (!r.ok){ gpuCreating = null; ui.setEngineAvailability(false, 'WebGPU unavailable'); return false; }
+      if (!r.ok){
+        gpuCreating = null;
+        ui.setEngineAvailability(false, 'WebGPU unavailable' + (r.reason ? ' (' + r.reason + ')' : ''));
+        return false;
+      }
       if (!gpuEngine) gpuEngine = r.engine;
+      if (seq !== switchSeq) return switchWanted === name;   // superseded; engine stays created
     }
     next = gpuEngine;
   } else return false;
@@ -74,7 +82,9 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rea
 
 // Live particle count, for the readout.
 let colonyN = 0;
+let loadSeq = 0;   // bumped by every load, so a pending scatter can tell it is stale
 function loadColony(colony){
+  loadSeq++;
   engine.load(colony);
   colonyN = colony.n;
 }
@@ -99,11 +109,15 @@ function newColony(){
   ui.refreshPhysiology();
 }
 
+// The read is async: drop the result if another colony was loaded or the
+// engine changed meanwhile, or it would overwrite the newer state.
 function scatter(){
-  engine.readParticles().then((colony) => {
+  const seq = loadSeq, eng = engine;
+  return eng.readParticles().then((colony) => {
+    if (seq !== loadSeq || eng !== engine) return;
     scatterColony(colony);
     loadColony(colony);
-  });
+  }).catch(() => {});   // e.g. device lost mid-read; the fallback handles it
 }
 
 attachInput(layer);
@@ -161,13 +175,10 @@ resize();
 engine.setGrid();
 fitCamera();
 newColony();
-// WebGPU by default; a failed attempt leaves the CPU engine running.
-await setEngine('webgpu');
-
 // Test hook; the API is listed in the plan and kept stable.
 window.__sim = {
   state, rules, camera, pointer, newColony, applyDynamics,
-  setEngine, gridDims,
+  setEngine, gridDims, scatter,
   loseGpu(){ if (gpuEngine) gpuEngine.device.destroy(); },
   get engine(){ return engine; },
   stepN(n){ for (let i=0;i<n;i++) engine.step(); },
@@ -175,3 +186,6 @@ window.__sim = {
   grid(){ return engine.grid(); }   // WebGPU only
 };
 requestAnimationFrame(loop);
+// WebGPU by default, switched to once the loop is already running on CPU; a
+// failed or slow attempt leaves the CPU engine running.
+setEngine('webgpu');

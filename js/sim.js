@@ -24,7 +24,7 @@ export const GPU_MAX_POP = 1000000;
 
 export const state = {
   groupCount: 5,
-  engine: 'cpu',   // active engine name; main.js keeps it in step
+  engine: 'cpu',   // active engine name; ui.setEngine keeps it in step
   population: 1200,
   momentum: 0.75,
   reach: 35,
@@ -161,15 +161,20 @@ function sampleGroup(){
   return weight.length-1;
 }
 
-// Colony: one engine-independent snapshot of particles. Per particle the
-// Math.random order is x, y, then group; keep it, seeded tests depend on it.
-export function seedColony(n){
-  const colony = {
+// An empty Colony of n particles (see js/engine.js for the shape).
+export function makeColony(n){
+  return {
     n,
     px: new Float32Array(n), py: new Float32Array(n),
     vx: new Float32Array(n), vy: new Float32Array(n),
     kind: new Uint8Array(n)
   };
+}
+
+// Colony: one engine-independent snapshot of particles. Per particle the
+// Math.random order is x, y, then group; keep it, seeded tests depend on it.
+export function seedColony(n){
+  const colony = makeColony(n);
   for (let i=0;i<n;i++){
     colony.px[i] = rnd(world.w*0.1, world.w*0.9);
     colony.py[i] = rnd(world.h*0.1, world.h*0.9);

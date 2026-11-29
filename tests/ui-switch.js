@@ -4,6 +4,8 @@ async page => {
   // Run with: playwright-cli run-code --filename=tests/ui-switch.js
   await page.goto('http://localhost:8934/index.html');
   await page.waitForFunction(() => window.__sim && window.__sim.camera);
+  // startup runs on CPU first and switches to WebGPU once the adapter answers
+  await page.waitForFunction(() => window.__sim.engine.name === 'webgpu');
   const out = await page.evaluate(async () => {
     const sim = window.__sim;
     const checks = {};
@@ -27,13 +29,21 @@ async page => {
     checks.cpuN = cpuCol.n === 50000;
     checks.panelEngine = sim.state.engine === 'cpu';
     checks.rulesSame = JSON.stringify(before) === JSON.stringify(after);
-    let differ = false;
-    for (let i = 0; i < 100; i++) if (cpuCol.px[i] !== gpuCol.px[i]) differ = true;
-    checks.positionsDiffer = differ;
+    // Fresh colony, not the old particles: how many (x, y) pairs of `a` also
+    // occur in `b`? Reused particles would match almost entirely.
+    const shared = (a, b) => {
+      const seen = new Set();
+      for (let i = 0; i < b.n; i++) seen.add(b.px[i] + ',' + b.py[i]);
+      let hits = 0;
+      for (let i = 0; i < a.n; i++) if (seen.has(a.px[i] + ',' + a.py[i])) hits++;
+      return hits;
+    };
+    checks.cpuFresh = shared(cpuCol, gpuCol) < 10;
     const ok2 = await sim.setEngine('webgpu');
     const col2 = await sim.particles();
     checks.backGpu = ok2 && sim.engine.name === 'webgpu' && sim.state.engine === 'webgpu';
     checks.backN = col2.n === sim.state.population;
+    checks.backFresh = shared(col2, cpuCol) < 10;
     // let the frame loop run so the readout stats refresh
     sim.state.paused = false;
     await new Promise(r => setTimeout(r, 1200));

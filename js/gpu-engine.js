@@ -1,4 +1,4 @@
-// WebGPU engine behind the Engine interface. Particles live in two storage
+// WebGPU engine behind the Engine interface (see js/engine.js). Particles live in two storage
 // buffers of 24-byte records: pos vec2<f32> @0, vel vec2<f32> @8, kind u32
 // @16, 4 bytes padding. particlesA is the integration output (also drawn);
 // particlesB holds the cell-sorted copy. Each step() bins particles into a
@@ -8,7 +8,7 @@
 // stir ring into it, copies it to the canvas and submits the frame's commands.
 import { camera, view } from './camera.js';
 import {
-  state, rules, world, pointer, gridDims, PALETTE,
+  state, rules, world, pointer, gridDims, makeColony, PALETTE,
   COLLISION_R, STIR_RADIUS, STIR_STRENGTH,
   WALL_MARGIN, WALL_FORCE, WALL_DAMP, FORCE_SCALE
 } from './sim.js';
@@ -43,7 +43,18 @@ export async function createGpuEngine(canvas, onLost){
     const format = navigator.gpu.getPreferredCanvasFormat();
     context.configure({ device, format, alphaMode: 'opaque',
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST });
-    return { ok: true, engine: makeEngine(canvas, device, context, format, onLost) };
+    // Shader and pipeline creation reports errors asynchronously; a browser
+    // that rejects the WGSL must fall back to the CPU engine.
+    device.pushErrorScope('validation');
+    let engine = null, thrown = null;
+    try { engine = makeEngine(canvas, device, context, format, onLost); }
+    catch (e) { thrown = e; }
+    const err = await device.popErrorScope();
+    if (thrown || err){
+      device.destroy();
+      return { ok: false, reason: String((err && err.message) || (thrown && thrown.message) || 'shader validation failed') };
+    }
+    return { ok: true, engine };
   } catch (e) {
     return { ok: false, reason: String(e && e.message || e) };
   }
@@ -129,7 +140,7 @@ function makeEngine(canvas, device, context, format, onLost){
     submit();  // anything recorded against the old contents is stale
     n = colony.n;
     paramsDirty = true;
-    if (n > capacity) allocate(n);
+    if (n > capacity) allocate(Math.max(n, Math.ceil(capacity * 1.5)));   // geometric, so slider drags don't reallocate every step
     const f = new Float32Array(Math.max(1, n) * 6);
     const u = new Uint32Array(f.buffer);
     for (let i = 0; i < n; i++){
@@ -286,8 +297,7 @@ function makeEngine(canvas, device, context, format, onLost){
   async function readParticles(){
     const count = n;   // load() may change n during the awaits below
     const bytes = count * PARTICLE_BYTES;
-    const colony = { n: count, px: new Float32Array(count), py: new Float32Array(count),
-      vx: new Float32Array(count), vy: new Float32Array(count), kind: new Uint8Array(count) };
+    const colony = makeColony(count);
     if (count === 0) return colony;
     const staging = device.createBuffer({ size: bytes,
       usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
@@ -305,8 +315,7 @@ function makeEngine(canvas, device, context, format, onLost){
   // Test readback: cellStart plus particlesB decoded into a Colony.
   async function grid(){
     const count = n, cells = numCells;
-    const sorted = { n: count, px: new Float32Array(count), py: new Float32Array(count),
-      vx: new Float32Array(count), vy: new Float32Array(count), kind: new Uint8Array(count) };
+    const sorted = makeColony(count);
     const csBytes = (cells + 1) * 4, pBytes = count * PARTICLE_BYTES;
     const usage = GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST;
     const csStage = device.createBuffer({ size: csBytes, usage });

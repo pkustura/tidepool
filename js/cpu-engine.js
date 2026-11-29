@@ -1,8 +1,8 @@
 // CPU engine: counting-sort spatial grid + pairwise forces on typed arrays,
 // drawn with Canvas 2D. This is the reference implementation; the WebGPU
-// engine must match its physics. See the Engine interface in the plan.
+// engine must match its physics. See js/engine.js for the Engine interface.
 import {
-  state, rules, world, pointer, gridDims, PALETTE,
+  state, rules, world, pointer, gridDims, makeColony, PALETTE,
   COLLISION_R, STIR_RADIUS, STIR_STRENGTH,
   WALL_MARGIN, WALL_FORCE, WALL_DAMP, FORCE_SCALE
 } from './sim.js';
@@ -324,12 +324,11 @@ export function createCpuEngine(canvas){
 
   // The live arrays ping-pong every step, so copy at call time.
   function readParticles(){
-    return Promise.resolve({
-      n,
-      px: px.slice(0, n), py: py.slice(0, n),
-      vx: vx.slice(0, n), vy: vy.slice(0, n),
-      kind: kind.slice(0, n)
-    });
+    const c = makeColony(n);
+    c.px.set(px.subarray(0, n)); c.py.set(py.subarray(0, n));
+    c.vx.set(vx.subarray(0, n)); c.vy.set(vy.subarray(0, n));
+    c.kind.set(kind.subarray(0, n));
+    return Promise.resolve(c);
   }
 
   return {
