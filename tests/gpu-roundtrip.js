@@ -17,8 +17,15 @@ async page => {
     }
     const sim = window.__sim;
     sim.state.paused = true;
-    const ok = await sim.setEngine('webgpu');
-    if (!ok) return { pass: false, why: 'setEngine returned false' };
+    const disp = id => getComputedStyle(document.getElementById(id)).display;
+    const [ok, ok2] = await Promise.all([sim.setEngine('webgpu'), sim.setEngine('webgpu')]);
+    if (!ok || !ok2) return { pass: false, why: 'setEngine returned false' };
+    const visGpu = disp('pool') === 'none' && disp('poolGpu') !== 'none';
+    const dev = sim.engine.device;
+    await sim.setEngine('cpu');
+    const visCpu = disp('poolGpu') === 'none' && disp('pool') !== 'none';
+    await sim.setEngine('webgpu');
+    const sameDevice = sim.engine.device === dev;
 
     const rnd = mulberry32(0xBEEF);
     const n = 1001;
@@ -30,9 +37,12 @@ async page => {
       c.kind[i] = Math.floor(rnd() * 6);
     }
     sim.engine.load(c);
-    const r = await sim.engine.readParticles();
+    const pr = sim.engine.readParticles();
+    sim.engine.load({ ...c, n: 10 });   // load during the read must not corrupt it
+    const r = await pr;
+    sim.engine.load(c);
     const same = (a, b) => a.length === b.length && a.every((v, i) => Object.is(v, b[i]));
-    return { pass: r.n === c.n && ['px','py','vx','vy','kind'].every(k => same(r[k], c[k])), n: r.n, name: sim.engine.name };
+    return { pass: visGpu && visCpu && sameDevice && r.n === c.n && ['px','py','vx','vy','kind'].every(k => same(r[k], c[k])), visGpu, visCpu, sameDevice, n: r.n, name: sim.engine.name };
   });
   return out;
 }

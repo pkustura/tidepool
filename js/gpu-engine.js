@@ -82,10 +82,11 @@ function makeEngine(canvas, device, context, format){
   }
 
   async function readParticles(){
-    const bytes = n * PARTICLE_BYTES;
-    const colony = { n, px: new Float32Array(n), py: new Float32Array(n),
-      vx: new Float32Array(n), vy: new Float32Array(n), kind: new Uint8Array(n) };
-    if (n === 0) return colony;
+    const count = n;   // load() may change n during the awaits below
+    const bytes = count * PARTICLE_BYTES;
+    const colony = { n: count, px: new Float32Array(count), py: new Float32Array(count),
+      vx: new Float32Array(count), vy: new Float32Array(count), kind: new Uint8Array(count) };
+    if (count === 0) return colony;
     const staging = device.createBuffer({ size: bytes,
       usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
     getEncoder().copyBufferToBuffer(particlesA, 0, staging, 0, bytes);
@@ -95,7 +96,7 @@ function makeEngine(canvas, device, context, format){
     const u = new Uint32Array(f.buffer);
     staging.unmap();
     staging.destroy();
-    for (let i = 0; i < n; i++){
+    for (let i = 0; i < count; i++){
       const o = i * 6;
       colony.px[i] = f[o]; colony.py[i] = f[o+1];
       colony.vx[i] = f[o+2]; colony.vy[i] = f[o+3];

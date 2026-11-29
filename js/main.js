@@ -10,6 +10,7 @@ const layer = document.getElementById('canvasLayer');
 const gpuCanvas = document.getElementById('poolGpu');
 let engine = createCpuEngine(canvas);
 let gpuEngine = null;
+let gpuCreating = null;   // in-flight creation, shared by overlapping setEngine calls
 const cpuEngine = engine;
 
 // Switch the active engine. Resolves false (keeping the current engine) when
@@ -20,8 +21,9 @@ async function setEngine(name){
   if (name === 'cpu') next = cpuEngine;
   else if (name === 'webgpu'){
     if (!gpuEngine){
-      const r = await createGpuEngine(gpuCanvas);
-      if (!r.ok) return false;
+      if (!gpuCreating) gpuCreating = createGpuEngine(gpuCanvas);
+      const r = await gpuCreating;
+      if (!r.ok){ gpuCreating = null; return false; }
       gpuEngine = r.engine;
     }
     next = gpuEngine;
