@@ -1,0 +1,24 @@
+async page => {
+  // The canvas pixel buffer must keep the shape of its CSS box when the
+  // stage is resized. Run with:
+  //   playwright-cli run-code --filename=tests/canvas-size.js
+  await page.goto('http://localhost:8934/index.html');
+  await page.waitForFunction(() => window.__sim && window.__sim.camera);
+  const measure = () => page.evaluate(() => {
+    // Active canvas: the visible one inside the layer (CPU now, WebGPU later).
+    const cs = [...document.querySelectorAll('.stage canvas')];
+    const c = cs.find(k => getComputedStyle(k).display !== 'none' && k.getBoundingClientRect().width > 0) || cs[0];
+    const r = c.getBoundingClientRect();
+    return (c.width / c.height) / (r.width / r.height);
+  });
+  const setBottom = (v) => page.evaluate((v) => { document.querySelector('.stage').style.bottom = v; }, v);
+  await page.waitForTimeout(300);
+  const before = await measure();
+  await setBottom('45%');
+  await page.waitForTimeout(300);
+  const shrunk = await measure();
+  await setBottom('');
+  await page.waitForTimeout(300);
+  const restored = await measure();
+  return { pass: [before, shrunk, restored].every(s => Math.abs(s - 1) < 0.01), before, shrunk, restored };
+}

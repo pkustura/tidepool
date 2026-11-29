@@ -64,7 +64,8 @@
   }
 
   .stage{ position: fixed; inset: 0; }
-  canvas{ position: absolute; inset: 0; width: 100%; height: 100%; display:block; touch-action: none; cursor: grab; }
+  .canvas-layer{ position: absolute; inset: 0; touch-action: none; cursor: grab; }
+  .canvas-layer canvas{ position: absolute; inset: 0; width: 100%; height: 100%; display:block; }
 
   .tag{
     position: absolute; top: 20px; left: 20px;
@@ -252,7 +253,9 @@
 <body>
 
 <div class="stage">
-  <canvas id="pool" aria-label="Simulated tidepool of interacting particle colonies"></canvas>
+  <div class="canvas-layer" id="canvasLayer">
+    <canvas id="pool" aria-label="Simulated tidepool of interacting particle colonies"></canvas>
+  </div>
 
   <header class="tag">
     <h1>Tidepool</h1>

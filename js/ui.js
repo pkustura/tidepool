@@ -1,0 +1,142 @@
+import { Pane } from 'https://cdn.jsdelivr.net/npm/tweakpane@4.0.5/dist/tweakpane.min.js';
+import {
+  state, rules, PALETTE, RULE_MODES, RULE_MODE_KEYS,
+  MASS_MIN, MASS_MAX, WEIGHT_MIN, WEIGHT_MAX, rnd
+} from './sim.js';
+
+function renderRuleGrid(container, ruleArr, count, bandName){
+  container.innerHTML = '';
+  container.style.gridTemplateColumns = `9px repeat(${count}, 16px)`;
+  container.className = 'grid';
+
+  const headRow = document.createElement('div');
+  headRow.style.display = 'contents';
+  const blank = document.createElement('div');
+  headRow.appendChild(blank);
+  for (let c=0;c<count;c++){
+    const hd = document.createElement('div');
+    hd.style.display='flex'; hd.style.justifyContent='center'; hd.style.alignItems='flex-end';
+    const dot = document.createElement('span'); dot.className='dot';
+    dot.style.background = PALETTE[c].hex;
+    hd.appendChild(dot);
+    headRow.appendChild(hd);
+  }
+  container.appendChild(headRow);
+
+  for (let r=0;r<count;r++){
+    const rowWrap = document.createElement('div');
+    rowWrap.style.display = 'contents';
+    const rlabel = document.createElement('span'); rlabel.className='dot';
+    rlabel.style.background = PALETTE[r].hex;
+    rlabel.style.alignSelf = 'center';
+    rowWrap.appendChild(rlabel);
+    for (let c2=0;c2<count;c2++){
+      const val = ruleArr[r*count+c2];
+      const cell = document.createElement('div');
+      cell.className = 'cell';
+      const mag = Math.min(1, Math.abs(val));
+      const base = val >= 0 ? 'var(--attract)' : 'var(--repel)';
+      cell.style.background = `color-mix(in srgb, ${base} ${Math.round(mag*85+8)}%, var(--surface-2))`;
+      cell.title = `${bandName}: ${PALETTE[r].name} ← ${PALETTE[c2].name}: ${val>=0?'+':''}${val.toFixed(2)}`;
+      rowWrap.appendChild(cell);
+    }
+    container.appendChild(rowWrap);
+  }
+}
+
+function renderMatrix(){
+  const count = state.groupCount;
+  renderRuleGrid(document.getElementById('matrixNear'), rules.near, count, 'Near');
+  renderRuleGrid(document.getElementById('matrixFar'), rules.far, count, 'Far');
+}
+
+export function buildUI(handlers){
+  const pane = new Pane({ title: 'Instrument', container: document.getElementById('controls') });
+
+  // On phones the panel is a bottom sheet behind a toggle, and the big
+  // folders start collapsed so the sheet opens short. Same breakpoint as
+  // the CSS media query.
+  const isNarrow = window.matchMedia('(max-width: 620px)').matches;
+  const sheetBtn = document.getElementById('controlsToggle');
+  sheetBtn.addEventListener('click', () => {
+    const open = document.body.classList.toggle('sheet-open');
+    sheetBtn.setAttribute('aria-expanded', String(open));
+    sheetBtn.textContent = open ? 'Close' : 'Controls';
+  });
+
+  pane.addButton({ title: 'New colony' }).on('click', () => handlers.onNewColony());
+  pane.addButton({ title: 'Scatter' }).on('click', () => handlers.onScatter());
+
+  const btnPause = pane.addButton({ title: 'Pause' });
+  btnPause.on('click', () => {
+    state.paused = !state.paused;
+    btnPause.title = state.paused ? 'Resume' : 'Pause';
+  });
+
+  const regimeOptions = Object.fromEntries(RULE_MODE_KEYS.map((k) => [RULE_MODES[k].label, k]));
+  pane.addBinding(state, 'ruleMode', { label: 'Regime', options: regimeOptions }).on('change', () => handlers.onNewColony());
+
+  pane.addBinding(state, 'groupCount', { label: 'Group', min: 1, max: 6, step: 1 }).on('change', () => handlers.onNewColony());
+
+  // Render, not physics — how much the previous frame fades instead of
+  // being cleared. Low = long comet trails, high = crisp/no trail.
+  pane.addBinding(state, 'trailAlpha', { label: 'Trail', min: 0.02, max: 1, step: 0.01 });
+
+  const dynFolder = pane.addFolder({ title: 'Dynamics', expanded: !isNarrow });
+  dynFolder.addBinding(state, 'population', { label: 'Population', min: 200, max: 50000, step: 100 })
+    .on('change', () => handlers.onPopulation());
+  dynFolder.addBinding(state, 'momentum', { label: 'Momentum', min: 0.5, max: 0.99, step: 0.01 });
+  dynFolder.addBinding(state, 'reach', { label: 'Reach', min: 15, max: 150, step: 5 })
+    .on('change', () => handlers.onDynamics(false));
+  dynFolder.addBinding(state, 'spaceSize', { label: 'Space', min: 600, max: 6000, step: 200 })
+    .on('change', () => handlers.onDynamics(true));
+  dynFolder.addBinding(state, 'timeScale', { label: 'Speed', min: 0.1, max: 4, step: 0.1 });
+  dynFolder.addButton({ title: 'Randomize' }).on('click', () => {
+    state.momentum = +rnd(0.5, 0.99).toFixed(2);
+    state.reach = Math.round(rnd(15, 150) / 5) * 5;
+    state.spaceSize = Math.round(rnd(600, 6000) / 200) * 200;
+    state.timeScale = +rnd(0.1, 4).toFixed(1);
+    handlers.onDynamics(true);
+    pane.refresh();
+  });
+
+  const physioFolder = pane.addFolder({ title: 'Physiology', expanded: !isNarrow });
+  // The Randomize button is disposed and re-added last on every refresh so
+  // it stays pinned to the bottom, below the rebuilt Mass/Ratio folders.
+  let massFolder, ratioFolder, btnPhysioRandom;
+  function refreshPhysiologyUI(){
+    if (massFolder) massFolder.dispose();
+    if (ratioFolder) ratioFolder.dispose();
+    if (btnPhysioRandom) btnPhysioRandom.dispose();
+    massFolder = physioFolder.addFolder({ title: 'Mass', expanded: true });
+    ratioFolder = physioFolder.addFolder({ title: 'Ratio', expanded: false });
+    // `let i` gives each iteration's closures their own binding, so the
+    // old IIFE-per-iteration workaround this used under `var` is gone.
+    for (let i=0;i<state.groupCount;i++){
+      const mProxy = { v: rules.mass[i] };
+      massFolder.addBinding(mProxy, 'v', { label: PALETTE[i].name, min: MASS_MIN, max: MASS_MAX, step: 0.05 })
+        .on('change', (ev) => { rules.mass[i] = ev.value; });
+      const rProxy = { v: rules.weight[i] };
+      ratioFolder.addBinding(rProxy, 'v', { label: PALETTE[i].name, min: WEIGHT_MIN, max: WEIGHT_MAX, step: 0.05 })
+        .on('change', (ev) => { rules.weight[i] = ev.value; handlers.onRatio(); });
+    }
+    btnPhysioRandom = physioFolder.addButton({ title: 'Randomize' }).on('click', () => {
+      handlers.onPhysioRandomize();
+      refreshPhysiologyUI();
+    });
+  }
+
+  // Readout elements; frameMs and fps have no markup yet, so skip them when absent.
+  const genEl = document.getElementById('genStat');
+  const popEl = document.getElementById('popStat');
+  const frameEl = document.getElementById('frameStat');
+  const fpsEl = document.getElementById('fpsStat');
+  function setReadout({ frameMs, fps, population, generation }){
+    if (generation !== undefined && genEl) genEl.textContent = generation.toLocaleString();
+    if (population !== undefined && popEl) popEl.textContent = population;
+    if (frameMs !== undefined && frameEl) frameEl.textContent = frameMs.toFixed(1) + ' ms';
+    if (fps !== undefined && fpsEl) fpsEl.textContent = String(Math.round(fps));
+  }
+
+  return { refreshMatrix: renderMatrix, refreshPhysiology: refreshPhysiologyUI, setReadout };
+}
