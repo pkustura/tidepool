@@ -941,7 +941,26 @@ import { Pane } from 'https://cdn.jsdelivr.net/npm/tweakpane@4.0.5/dist/tweakpan
 
   let stepAcc = 0;
   window.__prof = { step: 0, draw: 0, frames: 0 };
-  window.__sim = { state, seedParticles, newColony, buildGrid, fitCamera, camera, pointer };
+  window.__sim = {
+    state, seedParticles, newColony, buildGrid, fitCamera, camera, pointer,
+    stepN(n){ for (let i=0;i<n;i++) step(); },
+    // Copies of the live particle arrays (they ping-pong, so read at call time).
+    particles(){
+      return {
+        n: N,
+        px: px.slice(0, N), py: py.slice(0, N),
+        vx: vx.slice(0, N), vy: vy.slice(0, N),
+        kind: sp.slice(0, N)
+      };
+    },
+    get rules(){ return { near: ruleNear, far: ruleFar, mass: groupMass, weight: groupWeight }; },
+    applyDynamics(){
+      WORLD_W = state.spaceSize;
+      WORLD_H = state.spaceSize;
+      buildGrid();
+      fitCamera();
+    }
+  };
   function loop(){
     if (!state.paused){
       // fixed-step physics decoupled from render rate: timeScale > 1 runs
