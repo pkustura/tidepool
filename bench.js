@@ -27,8 +27,7 @@ async page => {
     const sim = window.__sim;
     Object.assign(sim.state, dynamics);
     sim.state.population = pop;
-    sim.buildGrid();
-    sim.fitCamera();
+    sim.applyDynamics();
 
     const originalRandom = Math.random;
     Math.random = mulberry32(seed);

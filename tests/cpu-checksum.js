@@ -5,7 +5,7 @@ async page => {
   await page.goto('http://localhost:8934/index.html');
   await page.waitForFunction(() => window.__sim && window.__sim.stepN);
 
-  const out = await page.evaluate(() => {
+  const out = await page.evaluate(async () => {
     function mulberry32(a){
       return function(){
         a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -25,7 +25,7 @@ async page => {
     Math.random = originalRandom;
 
     sim.stepN(200);
-    const colony = sim.particles();
+    const colony = await sim.particles();
 
     let h = 0x811c9dc5;
     for (const arr of [colony.px, colony.py, colony.vx, colony.vy, colony.kind]) {
