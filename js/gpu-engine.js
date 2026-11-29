@@ -46,13 +46,16 @@ export async function createGpuEngine(canvas, onLost){
     // Shader and pipeline creation reports errors asynchronously; a browser
     // that rejects the WGSL must fall back to the CPU engine.
     device.pushErrorScope('validation');
-    let engine = null, thrown = null;
-    try { engine = makeEngine(canvas, device, context, format, onLost); }
+    let engine = null, thrown = null, failed = false;
+    const lost = (reason) => { if (!failed && onLost) onLost(reason); };   // our own destroy below is not a loss
+    try { engine = makeEngine(canvas, device, context, format, lost); }
     catch (e) { thrown = e; }
     const err = await device.popErrorScope();
     if (thrown || err){
+      failed = true;
       device.destroy();
-      return { ok: false, reason: String((err && err.message) || (thrown && thrown.message) || 'shader validation failed') };
+      const msg = String((err && err.message) || (thrown && thrown.message) || 'shader validation failed');
+      return { ok: false, reason: msg.split('\n')[0] };
     }
     return { ok: true, engine };
   } catch (e) {
