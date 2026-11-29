@@ -57,6 +57,17 @@ export function buildUI(handlers){
   // folders start collapsed so the sheet opens short. Same breakpoint as
   // the CSS media query.
   const isNarrow = window.matchMedia('(max-width: 620px)').matches;
+  // On phones the title card is a one-line strip; tapping it shrinks it to
+  // just the name and back. Remembered per browser. Desktop ignores it.
+  const tag = document.querySelector('.tag');
+  const TAG_KEY = 'tidepool-tag-collapsed';
+  try { if (localStorage.getItem(TAG_KEY) === '1') tag.classList.add('collapsed'); } catch {}
+  tag.addEventListener('click', () => {
+    if (!window.matchMedia('(max-width: 620px)').matches) return;
+    const collapsed = tag.classList.toggle('collapsed');
+    try { localStorage.setItem(TAG_KEY, collapsed ? '1' : '0'); } catch {}
+  });
+
   const sheetBtn = document.getElementById('controlsToggle');
   sheetBtn.addEventListener('click', () => {
     const open = document.body.classList.toggle('sheet-open');
