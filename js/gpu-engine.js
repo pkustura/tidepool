@@ -30,7 +30,9 @@ function decodeParticles(c, f, u){
   }
 }
 
-export async function createGpuEngine(canvas){
+// onLost(reason) is called when the device is lost for any reason other than
+// this engine's own destroy().
+export async function createGpuEngine(canvas, onLost){
   try {
     if (!navigator.gpu) return { ok: false, reason: 'WebGPU not supported' };
     const adapter = await navigator.gpu.requestAdapter();
@@ -41,13 +43,17 @@ export async function createGpuEngine(canvas){
     const format = navigator.gpu.getPreferredCanvasFormat();
     context.configure({ device, format, alphaMode: 'opaque',
       usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_DST });
-    return { ok: true, engine: makeEngine(canvas, device, context, format) };
+    return { ok: true, engine: makeEngine(canvas, device, context, format, onLost) };
   } catch (e) {
     return { ok: false, reason: String(e && e.message || e) };
   }
 }
 
-function makeEngine(canvas, device, context, format){
+function makeEngine(canvas, device, context, format, onLost){
+  let intentional = false;
+  device.lost.then((info) => {
+    if (!intentional && onLost) onLost(info && (info.message || info.reason) || 'lost');
+  });
   const STORAGE = GPUBufferUsage.STORAGE;
   let n = 0, capacity = 0;
   let particlesA = null, particlesB = null;
@@ -330,6 +336,7 @@ function makeEngine(canvas, device, context, format){
     bindGroups = null;
     particlesA = particlesB = null;
     capacity = n = 0;
+    intentional = true;
     device.destroy();
   }
 

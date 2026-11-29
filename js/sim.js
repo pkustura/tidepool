@@ -24,6 +24,7 @@ export const GPU_MAX_POP = 1000000;
 
 export const state = {
   groupCount: 5,
+  engine: 'cpu',   // active engine name; main.js keeps it in step
   population: 1200,
   momentum: 0.75,
   reach: 35,

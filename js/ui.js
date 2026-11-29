@@ -1,6 +1,6 @@
 import { Pane } from 'https://cdn.jsdelivr.net/npm/tweakpane@4.0.5/dist/tweakpane.min.js';
 import {
-  state, rules, PALETTE, RULE_MODES, RULE_MODE_KEYS,
+  state, rules, PALETTE, CPU_MAX_POP, GPU_MAX_POP, RULE_MODES, RULE_MODE_KEYS,
   MASS_MIN, MASS_MAX, WEIGHT_MIN, WEIGHT_MAX, rnd
 } from './sim.js';
 
@@ -64,6 +64,13 @@ export function buildUI(handlers){
     sheetBtn.textContent = open ? 'Close' : 'Controls';
   });
 
+  const engineBinding = pane.addBinding(state, 'engine', { label: 'Engine', options: { CPU: 'cpu', WebGPU: 'webgpu' } })
+    .on('change', (ev) => handlers.onEngine(ev.value));
+  const engineNote = document.createElement('div');
+  engineNote.id = 'engineNote';
+  engineNote.style.cssText = 'display:none; padding:2px 8px 6px; font-size:11px; color:var(--ink-dim);';
+  engineBinding.element.after(engineNote);
+
   pane.addButton({ title: 'New colony' }).on('click', () => handlers.onNewColony());
   pane.addButton({ title: 'Scatter' }).on('click', () => handlers.onScatter());
 
@@ -83,8 +90,15 @@ export function buildUI(handlers){
   pane.addBinding(state, 'trailAlpha', { label: 'Trail', min: 0.02, max: 1, step: 0.01 });
 
   const dynFolder = pane.addFolder({ title: 'Dynamics', expanded: !isNarrow });
-  dynFolder.addBinding(state, 'population', { label: 'Population', min: 200, max: 50000, step: 100 })
-    .on('change', () => handlers.onPopulation());
+  // Rebuilt when the engine changes, since the limit depends on it. index 0
+  // keeps it first in the folder.
+  let popBinding = null;
+  function buildPopulation(max){
+    if (popBinding) popBinding.dispose();
+    popBinding = dynFolder.addBinding(state, 'population', { label: 'Population', min: 200, max, step: 100, index: 0 })
+      .on('change', () => handlers.onPopulation());
+  }
+  buildPopulation(state.engine === 'webgpu' ? GPU_MAX_POP : CPU_MAX_POP);
   dynFolder.addBinding(state, 'momentum', { label: 'Momentum', min: 0.5, max: 0.99, step: 0.01 });
   dynFolder.addBinding(state, 'reach', { label: 'Reach', min: 15, max: 150, step: 5 })
     .on('change', () => handlers.onDynamics(false));
@@ -126,7 +140,7 @@ export function buildUI(handlers){
     });
   }
 
-  // Readout elements; frameMs and fps have no markup yet, so skip them when absent.
+  // Readout elements.
   const genEl = document.getElementById('genStat');
   const popEl = document.getElementById('popStat');
   const frameEl = document.getElementById('frameStat');
@@ -138,5 +152,19 @@ export function buildUI(handlers){
     if (fps !== undefined && fpsEl) fpsEl.textContent = String(Math.round(fps));
   }
 
-  return { refreshMatrix: renderMatrix, refreshPhysiology: refreshPhysiologyUI, setReadout };
+  // Engine changed (or a switch failed): update the select and the population limit.
+  function setEngine(name){
+    state.engine = name;
+    buildPopulation(name === 'webgpu' ? GPU_MAX_POP : CPU_MAX_POP);
+    // Not pane.refresh(): that re-reads the Mass/Ratio proxies, whose stale
+    // copies would overwrite live rules.
+    engineBinding.refresh();
+  }
+  function setEngineAvailability(available, note){
+    engineBinding.disabled = !available;
+    engineNote.textContent = available ? '' : note;
+    engineNote.style.display = available ? 'none' : 'block';
+  }
+
+  return { refreshMatrix: renderMatrix, refreshPhysiology: refreshPhysiologyUI, setReadout, setEngine, setEngineAvailability };
 }

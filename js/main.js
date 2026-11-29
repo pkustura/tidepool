@@ -1,4 +1,4 @@
-import { state, rules, world, pointer, gridDims, seedColony, scatterColony, makeRules, initMass, initWeights } from './sim.js';
+import { state, rules, CPU_MAX_POP, world, pointer, gridDims, seedColony, scatterColony, makeRules, initMass, initWeights } from './sim.js';
 import { camera, view, fitCamera } from './camera.js';
 import { createCpuEngine } from './cpu-engine.js';
 import { createGpuEngine } from './gpu-engine.js';
@@ -21,20 +21,30 @@ async function setEngine(name){
   if (name === 'cpu') next = cpuEngine;
   else if (name === 'webgpu'){
     if (!gpuEngine){
-      if (!gpuCreating) gpuCreating = createGpuEngine(gpuCanvas);
+      if (!gpuCreating) gpuCreating = createGpuEngine(gpuCanvas, onGpuLost);
       const r = await gpuCreating;
-      if (!r.ok){ gpuCreating = null; return false; }
-      gpuEngine = r.engine;
+      if (!r.ok){ gpuCreating = null; ui.setEngineAvailability(false, 'WebGPU unavailable'); return false; }
+      if (!gpuEngine) gpuEngine = r.engine;
     }
     next = gpuEngine;
   } else return false;
+  if (name === 'cpu') state.population = Math.min(state.population, CPU_MAX_POP);
   engine = next;
   canvas.hidden = name !== 'cpu';
   gpuCanvas.hidden = name !== 'webgpu';
   engine.setGrid();   // dynamics may have changed while it was inactive
   engine.resize();
+  ui.setEngine(name);
   loadColony(seedColony(state.population));
   return true;
+}
+
+// Unexpected device loss: forget the dead engine and carry on with the CPU one.
+function onGpuLost(){
+  gpuEngine = null;
+  gpuCreating = null;
+  if (engine.name === 'webgpu') setEngine('cpu');
+  ui.setEngineAvailability(false, 'WebGPU lost, using CPU');
 }
 
 function resize(){
@@ -98,6 +108,10 @@ function scatter(){
 
 attachInput(layer);
 const ui = buildUI({
+  async onEngine(name){
+    // A failed switch leaves the active engine in place; make the panel say so.
+    if (!(await setEngine(name))) ui.setEngine(engine.name);
+  },
   onNewColony: newColony,
   onScatter: scatter,
   onPopulation(){ loadColony(seedColony(state.population)); },
@@ -113,16 +127,18 @@ const ui = buildUI({
 
 let stepAcc = 0;
 window.__prof = { step: 0, draw: 0, frames: 0 };
-// Test hook; the API is listed in the plan and kept stable.
-window.__sim = {
-  state, rules, camera, pointer, newColony, applyDynamics,
-  setEngine, gridDims,
-  get engine(){ return engine; },
-  stepN(n){ for (let i=0;i<n;i++) engine.step(); },
-  particles(){ return engine.readParticles(); },
-  grid(){ return engine.grid(); }   // WebGPU only
-};
-function loop(){
+let frameSum = 0, frameCount = 0, lastT = 0, statT = 0;
+function loop(t){
+  // Mean rAF interval over each 500 ms window, for the readout.
+  if (lastT){ frameSum += t - lastT; frameCount++; }
+  lastT = t;
+  if (t - statT >= 500){
+    if (frameCount){
+      const ms = frameSum / frameCount;
+      ui.setReadout({ frameMs: ms, fps: 1000 / ms });
+    }
+    frameSum = frameCount = 0; statT = t;
+  }
   if (!state.paused){
     // fixed-step physics decoupled from render rate: timeScale > 1 runs
     // multiple steps per frame, timeScale < 1 skips frames, so the same
@@ -151,4 +167,17 @@ resize();
 engine.setGrid();
 fitCamera();
 newColony();
+// WebGPU by default; a failed attempt leaves the CPU engine running.
+await setEngine('webgpu');
+
+// Test hook; the API is listed in the plan and kept stable.
+window.__sim = {
+  state, rules, camera, pointer, newColony, applyDynamics,
+  setEngine, gridDims,
+  loseGpu(){ if (gpuEngine) gpuEngine.device.destroy(); },
+  get engine(){ return engine; },
+  stepN(n){ for (let i=0;i<n;i++) engine.step(); },
+  particles(){ return engine.readParticles(); },
+  grid(){ return engine.grid(); }   // WebGPU only
+};
 requestAnimationFrame(loop);
