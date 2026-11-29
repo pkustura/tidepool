@@ -119,7 +119,8 @@ window.__sim = {
   setEngine,
   get engine(){ return engine; },
   stepN(n){ for (let i=0;i<n;i++) engine.step(); },
-  particles(){ return engine.readParticles(); }
+  particles(){ return engine.readParticles(); },
+  grid(){ return engine.grid(); }   // WebGPU only
 };
 function loop(){
   if (!state.paused){
