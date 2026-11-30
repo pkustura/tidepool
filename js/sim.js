@@ -17,7 +17,8 @@ export const WALL_MARGIN = 28;
 export const WALL_FORCE = 0.35;
 export const WALL_DAMP = 0.35;
 export const FORCE_SCALE = 0.62;
-export const MIN_ZOOM = 0.12, MAX_ZOOM = 4;
+// 0.05 lets a phone fit even the largest (6000) tank on screen.
+export const MIN_ZOOM = 0.05, MAX_ZOOM = 4;
 
 export const CPU_MAX_POP = 50000;
 export const GPU_MAX_POP = 1000000;
@@ -25,7 +26,7 @@ export const GPU_MAX_POP = 1000000;
 export const state = {
   groupCount: 5,
   engine: 'cpu',   // active engine name; ui.setEngine keeps it in step
-  population: 10000,
+  population: 50000,
   theme: 'dark',    // 'dark' | 'light' | 'system'; applied by main.js
   momentum: 0.75,
   reach: 35,
@@ -33,7 +34,9 @@ export const state = {
   specimenNo: 0,
   generation: 0,
   ruleMode: 'random',
-  spaceSize: 1600,
+  // Large by default: cost per step grows with how crowded the tank is, so
+  // a roomy tank keeps cranking the population from turning into a crawl.
+  spaceSize: 4000,
   timeScale: 1,
   trailAlpha: 0.7
 };

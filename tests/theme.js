@@ -1,7 +1,7 @@
 async page => {
   // Default theme is dark, the panel's Theme dropdown switches it (and the
   // trail wash follows), the choice survives a reload, and the default
-  // population is 10,000.
+  // population is 50,000.
   const url = 'http://localhost:8934/index.html';
   await page.goto(url);
   await page.evaluate(() => { try { localStorage.removeItem('tidepool-theme'); } catch {} });
@@ -36,7 +36,7 @@ async page => {
 
   const checks = {
     defaultDark: initial.attr === 'dark' && initial.stateTheme === 'dark' && initial.bg === '#071615',
-    defaultPop: initial.n === 10000,
+    defaultPop: initial.n === 50000,
     lightApplied: light.attr === 'light' && light.bg === '#edf1ea' && light.saved === 'light',
     persisted: reloaded.attr === 'light' && reloaded.stateTheme === 'light',
     backToDark: back.attr === 'dark' && back.saved === 'dark'
