@@ -17,8 +17,8 @@ export const WALL_MARGIN = 28;
 export const WALL_FORCE = 0.35;
 export const WALL_DAMP = 0.35;
 export const FORCE_SCALE = 0.62;
-// 0.05 lets a phone fit even the largest (6000) tank on screen.
-export const MIN_ZOOM = 0.05, MAX_ZOOM = 4;
+// 0.015 lets a phone fit even the largest (20,000) tank on screen.
+export const MIN_ZOOM = 0.015, MAX_ZOOM = 4;
 
 export const CPU_MAX_POP = 50000;
 export const GPU_MAX_POP = 1000000;
@@ -64,7 +64,10 @@ export function rnd(a,b){ return a + Math.random()*(b-a); }
 
 // Cell size is at least 20 so the grid stays under 300 x 300 cells.
 export function gridDims(){
-  const cellSize = Math.max(20, state.reach);
+  // Cells normally match reach. Very large tanks grow them so the GPU grid
+  // stays within 512 x 512 cells (its prefix sum's limit); a cell bigger
+  // than reach is still correct, the 3x3 scan just checks more candidates.
+  const cellSize = Math.max(20, state.reach, Math.ceil(Math.max(world.w, world.h) / 512));
   return {
     cellSize,
     cols: Math.max(1, Math.ceil(world.w/cellSize)),

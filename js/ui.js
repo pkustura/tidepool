@@ -116,7 +116,7 @@ export function buildUI(handlers){
   dynFolder.addBinding(state, 'momentum', { label: 'Momentum', min: 0.5, max: 0.99, step: 0.01 });
   dynFolder.addBinding(state, 'reach', { label: 'Reach', min: 15, max: 150, step: 5 })
     .on('change', () => handlers.onDynamics(false));
-  dynFolder.addBinding(state, 'spaceSize', { label: 'Space', min: 600, max: 6000, step: 200 })
+  dynFolder.addBinding(state, 'spaceSize', { label: 'Space', min: 600, max: 20000, step: 200 })
     .on('change', () => handlers.onDynamics(true));
   dynFolder.addBinding(state, 'timeScale', { label: 'Speed', min: 0.1, max: 4, step: 0.1 });
   dynFolder.addButton({ title: 'Randomize' }).on('click', () => {

@@ -20,6 +20,7 @@ async page => {
     const defs = [
       { n: 1001 },
       { n: 5000, spaceSize: 6000, reach: 15 },
+      { n: 5000, spaceSize: 20000, reach: 15 },
       { n: 200000 },
     ];
     const defaults = { spaceSize: sim.state.spaceSize, reach: sim.state.reach };
