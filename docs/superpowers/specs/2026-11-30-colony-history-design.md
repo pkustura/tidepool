@@ -46,9 +46,33 @@ On phones these live in the Controls sheet. *Calls made in this design.*
 
 **Code.** A new `js/history.js` owns the list: `record(recipe)`, `update(index, recipe)`, `entries()`, `current()` and `select(index)`. It has no DOM and no engine code. `main.js` builds recipes with `captureRecipe()` from `state` and `rules`, and restores them with `applyRecipe()`. `ui.js` renders the dropdown and buttons, and the dropdown is rebuilt when the list changes.
 
+## Stretch: shareable link
+
+Added at Philip's request after the history design was approved. This section needs its own approval.
+
+**What the link carries.** The current colony's recipe, packed into a compact binary form and base64url-encoded into the URL hash: `https://pkustura.github.io/tidepool/#c=…`. The matrices, masses and weights are stored as exact 32-bit floats, so the rules arrive bit for bit. That comes to roughly 300–500 characters at 6 groups. It's a hash, not a query string, so it works on static GitHub Pages and never reaches a server. The format starts with a version byte so it can change later. *Calls made in this design.*
+
+**Sharing.** A **Share link** button sits next to the history controls. It builds the link from the current colony, including any slider tweaks.
+- On phones it opens the system share sheet (`navigator.share`) where available.
+- Otherwise it copies the link to the clipboard and briefly changes the button label to "Copied".
+- The address bar is not changed while you browse colonies. *Call made in this design.*
+
+**Opening a link.**
+- On load, a valid `#c=` code replaces the random first colony and becomes the first history entry, under its original specimen number.
+- **Population follows the viewer's device.** Auto-size still runs. The viewer gets their own device's population, and the space is set so the density matches the sharer's colony: space = √(population / shared density), clamped to 600–20,000. Rules, reach and momentum come from the link. This way a link made on a strong desktop doesn't overwhelm a phone. *Call made in this design.*
+- An invalid or unknown code is ignored, and the page loads normally.
+
+**Code.** `js/share.js` with `encodeRecipe(recipe): string` and `decodeRecipe(code): recipe | null`, with no DOM. `main.js` reads `location.hash` at startup and applies the result after auto-size.
+
+**Testing (share).**
+- An encode/decode round trip is bit-exact at group counts 1 and 6.
+- Corrupted, truncated and wrong-version codes decode to null.
+- Loading the page with a code restores its rules exactly, at the shared density within 5%.
+- The Share button produces a link that reproduces the current colony, slider tweaks included.
+
 ## Non-goals
 
-- Saving history across reloads, sharing, or exporting colonies.
+- Saving history across reloads, or exporting colonies as files.
 - Exact particle-state snapshots.
 - Undoing slider changes within one colony.
 
