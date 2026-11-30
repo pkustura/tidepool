@@ -1,4 +1,5 @@
 import { Pane } from 'https://cdn.jsdelivr.net/npm/tweakpane@4.0.5/dist/tweakpane.min.js';
+import { TARGET_DENSITY } from './calibrate.js';
 import {
   state, rules, PALETTE, CPU_MAX_POP, GPU_MAX_POP, RULE_MODES, RULE_MODE_KEYS,
   MASS_MIN, MASS_MAX, WEIGHT_MIN, WEIGHT_MAX, rnd
@@ -124,7 +125,11 @@ export function buildUI(handlers){
   dynFolder.addButton({ title: 'Randomize' }).on('click', () => {
     state.momentum = +rnd(0.5, 0.99).toFixed(2);
     state.reach = Math.round(rnd(15, 150) / 5) * 5;
-    state.spaceSize = Math.round(rnd(600, 6000) / 200) * 200;
+    // Around the space that holds this population at the target density
+    // (half to double the density), so a huge colony is never crammed into
+    // a tiny tank.
+    const fit = Math.sqrt(state.population / TARGET_DENSITY) * rnd(0.71, 1.4);
+    state.spaceSize = Math.min(20000, Math.max(600, Math.round(fit / 200) * 200));
     state.timeScale = +rnd(0.1, 4).toFixed(1);
     handlers.onDynamics(true);
     pane.refresh();

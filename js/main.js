@@ -129,27 +129,38 @@ function writeAutoSizeCache(name, measurement){
     localStorage.setItem(AUTOSIZE_KEY, JSON.stringify(cache));
   } catch {}
 }
+// While `calibrating`, the loop neither steps nor draws, so the timing is the
+// probe's own and the user's Pause setting is never touched.
 async function probe(name){
+  const eng = engine;
+  // A device loss or engine switch mid-probe would time the wrong engine.
+  const stillOurs = () => { if (engine !== eng) throw new Error('engine changed during probe'); };
   const { n, steps } = PROBE[name];
-  const wasPaused = state.paused;
   calibrating = true;
-  state.paused = true;
   try {
     world.w = world.h = probeSpace(name);
-    engine.setGrid();
+    eng.setGrid();
     loadColony(seedColony(n));
-    for (let i=0;i<3;i++) engine.step();
-    await engine.flush();
+    for (let i=0;i<3;i++) eng.step();
+    await eng.flush();
+    stillOurs();
     const t0 = performance.now();
-    for (let i=0;i<steps;i++) engine.step();
-    await engine.flush();
+    for (let i=0;i<steps;i++) eng.step();
+    await eng.flush();
+    stillOurs();
     return { probeN: n, msPerStep: (performance.now() - t0) / steps };
   } finally {
     calibrating = false;
-    state.paused = wasPaused;
   }
 }
-async function autoSize({ force = false } = {}){
+// Single-flight: a second call (e.g. a double-clicked Fit button) joins the
+// run already in progress instead of starting an overlapping probe.
+let autoSizing = null;
+function autoSize(opts){
+  if (!autoSizing) autoSizing = runAutoSize(opts).finally(() => { autoSizing = null; });
+  return autoSizing;
+}
+async function runAutoSize({ force = false } = {}){
   const name = engine.name;
   let source = 'cache';
   let measurement = force ? null : readAutoSizeCache()[name];
@@ -160,6 +171,9 @@ async function autoSize({ force = false } = {}){
       source = 'probe';
     } catch { measurement = null; }
   }
+  // If the engine changed meanwhile (device lost, user switched), the size
+  // was meant for another engine: fall back rather than overload this one.
+  if (engine.name !== name) measurement = null;
   let size = measurement && chooseSize({
     engine: name, probeN: measurement.probeN, msPerStep: measurement.msPerStep,
     viewMinCss: Math.min(view.w, view.h)
@@ -230,7 +244,7 @@ function loop(t){
     }
     frameSum = frameCount = 0; statT = t;
   }
-  if (!state.paused){
+  if (!state.paused && !calibrating){
     // fixed-step physics decoupled from render rate: timeScale > 1 runs
     // multiple steps per frame, timeScale < 1 skips frames, so the same
     // dynamics can be examined slower or faster without changing them
