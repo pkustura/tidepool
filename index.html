@@ -4,6 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Tidepool</title>
+<!-- Cloudflare Web Analytics (cookieless). Loaded only on the live site, so
+     local development and the browser tests never count as visits. -->
+<script>
+  if (location.hostname === 'pkustura.github.io'){
+    const beacon = document.createElement('script');
+    beacon.defer = true;
+    beacon.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+    beacon.setAttribute('data-cf-beacon', '{"token": "2189096aa7074699adb418adef2a6d1f"}');
+    document.head.appendChild(beacon);
+  }
+</script>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..600;1,9..144,500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap');
 
