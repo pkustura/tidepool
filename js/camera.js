@@ -1,6 +1,6 @@
 // Camera and viewport. The camera maps a window of world space onto the
 // canvas, so "Space" can grow the tank independently of screen size.
-import { world, MIN_ZOOM, MAX_ZOOM, clamp } from './sim.js';
+import { world, MIN_ZOOM, MAX_ZOOM, STIR_RADIUS_PX, clamp } from './sim.js';
 
 export const camera = { cx: world.w/2, cy: world.h/2, zoom: 1 };
 
@@ -24,3 +24,6 @@ export function fitCamera(){
 export function screenToWorld(sx, sy){
   return { x: camera.cx + (sx - view.w/2)/camera.zoom, y: camera.cy + (sy - view.h/2)/camera.zoom };
 }
+
+// The stir area's radius in world units at the current zoom.
+export function stirRadius(){ return STIR_RADIUS_PX / camera.zoom; }

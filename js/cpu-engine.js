@@ -3,10 +3,10 @@
 // engine must match its physics. See js/engine.js for the Engine interface.
 import {
   state, rules, world, pointer, gridDims, makeColony, PALETTE,
-  COLLISION_R, STIR_RADIUS,
+  COLLISION_R,
   WALL_MARGIN, WALL_FORCE, WALL_DAMP, FORCE_SCALE
 } from './sim.js';
-import { camera, view } from './camera.js';
+import { camera, view, stirRadius } from './camera.js';
 
 // Half-stencil: 4 of the 8 neighbor directions, chosen so every pair of
 // adjacent cells is covered by exactly one of them (E/W, SE/NW, S/N,
@@ -237,14 +237,15 @@ export function createCpuEngine(canvas){
 
     // pointer stir (tangential swirl)
     if (pointer.active){
+      const stirR = stirRadius();
       const stirAccel = new Float32Array(count);
       for (let g=0; g<count; g++) stirAccel[g] = state.stirStrength/rules.mass[g];
       for (let i2=0;i2<n;i2++){
         const ddx2 = px[i2]-pointer.x, ddy2 = py[i2]-pointer.y;
         const d2b = ddx2*ddx2+ddy2*ddy2;
-        if (d2b < STIR_RADIUS*STIR_RADIUS && d2b > 1){
+        if (d2b < stirR*stirR && d2b > 1){
           const db = Math.sqrt(d2b);
-          const falloff = 1 - db/STIR_RADIUS;
+          const falloff = 1 - db/stirR;
           const invDb = 1/db;
           const ux2 = ddx2*invDb, uy2 = ddy2*invDb;
           const sAcc = stirAccel[kind[i2]] * falloff;
@@ -311,7 +312,7 @@ export function createCpuEngine(canvas){
       ctx.beginPath();
       ctx.strokeStyle = 'rgba(140,140,140,0.35)';
       ctx.lineWidth = 1/camera.zoom;
-      ctx.arc(pointer.x, pointer.y, STIR_RADIUS, 0, Math.PI*2);
+      ctx.arc(pointer.x, pointer.y, stirRadius(), 0, Math.PI*2);
       ctx.stroke();
     }
   }

@@ -6,10 +6,10 @@
 // then the force pass reads B and writes the integrated particles back to A.
 // draw() fades a trail texture toward the background, draws the dots and the
 // stir ring into it, copies it to the canvas and submits the frame's commands.
-import { camera, view } from './camera.js';
+import { camera, view, stirRadius } from './camera.js';
 import {
   state, rules, world, pointer, gridDims, makeColony, PALETTE,
-  COLLISION_R, STIR_RADIUS,
+  COLLISION_R,
   WALL_MARGIN, WALL_FORCE, WALL_DAMP, FORCE_SCALE
 } from './sim.js';
 import {
@@ -179,7 +179,7 @@ function makeEngine(canvas, device, context, format, onLost){
     pu.set([cols, rows, n, state.groupCount], 4);
     pf.set([reach, COLLISION_R, mid, state.momentum], 8);
     pf.set([FORCE_SCALE, WALL_MARGIN, WALL_FORCE, WALL_DAMP], 12);
-    pf.set([pointer.x, pointer.y, STIR_RADIUS, state.stirStrength], 16);
+    pf.set([pointer.x, pointer.y, stirRadius(), state.stirStrength], 16);
     pu.set([pointer.active ? 1 : 0, numCells, 0, 0], 20);
     pf.set([1 / COLLISION_R, 1 / (mid - COLLISION_R), 1 / (reach - mid), 0], 24);
     device.queue.writeBuffer(paramsBuf, 0, paramsData);
@@ -251,7 +251,7 @@ function makeEngine(canvas, device, context, format, onLost){
     const s = view.dpr * camera.zoom;
     renderData.set([s, view.dpr * (view.w / 2 - camera.cx * camera.zoom),
       view.dpr * (view.h / 2 - camera.cy * camera.zoom), Math.max(1.6 * s, 0.75),
-      trail.width, trail.height, STIR_RADIUS * s, view.dpr / 2,
+      trail.width, trail.height, stirRadius() * s, view.dpr / 2,
       pointer.x, pointer.y, 0, 0,
       frame.bg[0] / 255, frame.bg[1] / 255, frame.bg[2] / 255, 1 - frame.trailAlpha], 0);
     device.queue.writeBuffer(renderBuf, 0, renderData);

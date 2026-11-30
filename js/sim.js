@@ -11,7 +11,10 @@ export const PALETTE = [
 ];
 
 export const COLLISION_R = 8;
-export const STIR_RADIUS = 150;
+// Stir area radius in CSS pixels on screen; world size follows the zoom
+// (camera.js stirRadius), so it covers the same share of the view at any
+// zoom or tank size.
+export const STIR_RADIUS_PX = 90;
 export const WALL_MARGIN = 28;
 export const WALL_FORCE = 0.35;
 export const WALL_DAMP = 0.35;
