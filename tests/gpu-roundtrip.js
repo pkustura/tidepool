@@ -5,6 +5,7 @@ async page => {
   //   playwright-cli run-code --filename=tests/gpu-roundtrip.js
   await page.goto('http://localhost:8934/index.html');
   await page.waitForFunction(() => window.__sim && window.__sim.stepN);
+  await page.evaluate(() => window.__sim.ready);   // wait for startup auto-size
 
   const out = await page.evaluate(async () => {
     function mulberry32(a){

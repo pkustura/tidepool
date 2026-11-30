@@ -12,6 +12,7 @@ async page => {
   ];
   await page.goto('http://localhost:8934/index.html');
   await page.waitForFunction(() => window.__sim && window.__sim.engine);
+  await page.evaluate(() => window.__sim.ready);   // wait for startup auto-size
   const results = [];
   for (const c of CONFIGS){
     const row = await page.evaluate(async ({ c, seed, steps }) => {

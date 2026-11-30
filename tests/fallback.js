@@ -13,6 +13,7 @@ async page => {
   await p1.addInitScript(() => Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined }));
   await p1.goto('http://localhost:8934/index.html');
   await p1.waitForFunction(() => window.__sim && window.__sim.camera);
+  await p1.evaluate(() => window.__sim.ready);   // wait for startup auto-size
   await p1.waitForFunction(() => (document.getElementById('engineNote') || {}).textContent);
   res.noGpu = await probe(p1);
   await p1.close();
@@ -21,6 +22,7 @@ async page => {
   const p2 = await page.context().newPage();
   await p2.goto('http://localhost:8934/index.html');
   await p2.waitForFunction(() => window.__sim && window.__sim.camera);
+  await p2.evaluate(() => window.__sim.ready);   // wait for startup auto-size
   await p2.waitForFunction(() => window.__sim.engine.name === 'webgpu');
   res.before = await p2.evaluate(() => window.__sim.engine.name);
   await p2.evaluate(() => window.__sim.loseGpu());

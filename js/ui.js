@@ -116,9 +116,11 @@ export function buildUI(handlers){
   dynFolder.addBinding(state, 'momentum', { label: 'Momentum', min: 0.5, max: 0.99, step: 0.01 });
   dynFolder.addBinding(state, 'reach', { label: 'Reach', min: 15, max: 150, step: 5 })
     .on('change', () => handlers.onDynamics(false));
-  dynFolder.addBinding(state, 'spaceSize', { label: 'Space', min: 600, max: 20000, step: 200 })
+  const spaceBinding = dynFolder.addBinding(state, 'spaceSize', { label: 'Space', min: 600, max: 20000, step: 200 })
     .on('change', () => handlers.onDynamics(true));
   dynFolder.addBinding(state, 'timeScale', { label: 'Speed', min: 0.1, max: 4, step: 0.1 });
+  // Re-time this device and resize the colony to suit it (js/calibrate.js).
+  dynFolder.addButton({ title: 'Fit to device' }).on('click', () => handlers.onFitToDevice());
   dynFolder.addButton({ title: 'Randomize' }).on('click', () => {
     state.momentum = +rnd(0.5, 0.99).toFixed(2);
     state.reach = Math.round(rnd(15, 150) / 5) * 5;
@@ -127,6 +129,13 @@ export function buildUI(handlers){
     handlers.onDynamics(true);
     pane.refresh();
   });
+
+  // After auto-size sets population and space. Not pane.refresh(): that
+  // re-reads the Mass/Ratio proxies and would overwrite live masses.
+  function refreshDynamics(){
+    popBinding.refresh();
+    spaceBinding.refresh();
+  }
 
   const physioFolder = pane.addFolder({ title: 'Physiology', expanded: !isNarrow });
   // The Randomize button is disposed and re-added last on every refresh so
@@ -180,5 +189,5 @@ export function buildUI(handlers){
     engineNote.style.display = available ? 'none' : 'block';
   }
 
-  return { refreshMatrix: renderMatrix, refreshPhysiology: refreshPhysiologyUI, setReadout, setEngine, setEngineAvailability };
+  return { refreshMatrix: renderMatrix, refreshPhysiology: refreshPhysiologyUI, refreshDynamics, setReadout, setEngine, setEngineAvailability };
 }

@@ -4,6 +4,7 @@ async page => {
   //   playwright-cli run-code --filename=tests/canvas-size.js
   await page.goto('http://localhost:8934/index.html');
   await page.waitForFunction(() => window.__sim && window.__sim.camera);
+  await page.evaluate(() => window.__sim.ready);   // wait for startup auto-size
   const measure = () => page.evaluate(() => {
     // Active canvas: the visible one inside the layer (CPU now, WebGPU later).
     const cs = [...document.querySelectorAll('.stage canvas')];

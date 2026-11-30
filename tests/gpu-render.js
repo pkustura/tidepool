@@ -6,6 +6,7 @@ async page => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('http://localhost:8934/index.html');
   await page.waitForFunction(() => window.__sim && window.__sim.setEngine);
+  await page.evaluate(() => window.__sim.ready);   // wait for startup auto-size
 
   const frames = (n) => page.evaluate((n) => new Promise(res => {
     const tick = () => (--n <= 0 ? res() : requestAnimationFrame(tick));

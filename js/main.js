@@ -4,6 +4,7 @@ import { createCpuEngine } from './cpu-engine.js';
 import { createGpuEngine } from './gpu-engine.js';
 import { attachInput } from './input.js';
 import { buildUI } from './ui.js';
+import { chooseSize, probeSpace, PROBE, FALLBACK } from './calibrate.js';
 
 const canvas = document.getElementById('pool');
 const layer = document.getElementById('canvasLayer');
@@ -111,6 +112,67 @@ function applyDynamics(){
   fitCamera();
 }
 
+// --- auto-size (js/calibrate.js) ---
+// Time a throwaway colony on the active engine, then size the real one to
+// the device. The measurement, not the chosen size, is cached per engine, so
+// the screen cap is recomputed for whatever viewport the page loads in.
+const AUTOSIZE_KEY = 'tidepool-autosize-v1';
+let calibrating = false;      // the loop skips drawing the throwaway colony
+let autoSizeSource = null;    // 'probe' | 'cache' | 'fallback'
+function readAutoSizeCache(){
+  try { return JSON.parse(localStorage.getItem(AUTOSIZE_KEY)) || {}; } catch { return {}; }
+}
+function writeAutoSizeCache(name, measurement){
+  try {
+    const cache = readAutoSizeCache();
+    cache[name] = measurement;
+    localStorage.setItem(AUTOSIZE_KEY, JSON.stringify(cache));
+  } catch {}
+}
+async function probe(name){
+  const { n, steps } = PROBE[name];
+  const wasPaused = state.paused;
+  calibrating = true;
+  state.paused = true;
+  try {
+    world.w = world.h = probeSpace(name);
+    engine.setGrid();
+    loadColony(seedColony(n));
+    for (let i=0;i<3;i++) engine.step();
+    await engine.flush();
+    const t0 = performance.now();
+    for (let i=0;i<steps;i++) engine.step();
+    await engine.flush();
+    return { probeN: n, msPerStep: (performance.now() - t0) / steps };
+  } finally {
+    calibrating = false;
+    state.paused = wasPaused;
+  }
+}
+async function autoSize({ force = false } = {}){
+  const name = engine.name;
+  let source = 'cache';
+  let measurement = force ? null : readAutoSizeCache()[name];
+  if (!measurement){
+    try {
+      measurement = await probe(name);
+      writeAutoSizeCache(name, measurement);
+      source = 'probe';
+    } catch { measurement = null; }
+  }
+  let size = measurement && chooseSize({
+    engine: name, probeN: measurement.probeN, msPerStep: measurement.msPerStep,
+    viewMinCss: Math.min(view.w, view.h)
+  });
+  if (!size){ size = FALLBACK; source = 'fallback'; }
+  state.population = size.population;
+  state.spaceSize = size.spaceSize;
+  applyDynamics();
+  loadColony(seedColony(state.population));
+  ui.refreshDynamics();
+  autoSizeSource = source;
+}
+
 function newColony(){
   state.specimenNo++;
   document.getElementById('specimenNo').textContent = String(state.specimenNo).padStart(4,'0');
@@ -151,7 +213,8 @@ const ui = buildUI({
     initWeights(state.groupCount);
     loadColony(seedColony(state.population));
   },
-  onTheme: applyTheme
+  onTheme: applyTheme,
+  onFitToDevice: () => autoSize({ force: true })
 });
 
 let stepAcc = 0;
@@ -178,7 +241,7 @@ function loop(t){
       stepAcc -= 1;
     }
   }
-  engine.draw({ trailAlpha: state.trailAlpha, bg: bgRgb });
+  if (!calibrating) engine.draw({ trailAlpha: state.trailAlpha, bg: bgRgb });
   if (state.generation % 6 === 0){
     ui.setReadout({ population: colonyN, generation: state.generation });
   }
@@ -198,9 +261,13 @@ window.__sim = {
   get engine(){ return engine; },
   stepN(n){ for (let i=0;i<n;i++) engine.step(); },
   particles(){ return engine.readParticles(); },
-  grid(){ return engine.grid(); }   // WebGPU only
+  grid(){ return engine.grid(); },  // WebGPU only
+  autoSize,
+  get autoSizeSource(){ return autoSizeSource; }
 };
 requestAnimationFrame(loop);
 // WebGPU by default, switched to once the loop is already running on CPU; a
-// failed or slow attempt leaves the CPU engine running.
-setEngine('webgpu');
+// failed or slow attempt leaves the CPU engine running. Then size the colony
+// to the device. `ready` settles when both are done, success or not; tests
+// wait on it so a late resize can't overwrite their own setup.
+window.__sim.ready = setEngine('webgpu').catch(() => {}).then(() => autoSize()).catch(() => {});

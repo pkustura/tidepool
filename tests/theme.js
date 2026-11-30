@@ -1,12 +1,12 @@
 async page => {
   // Default theme is dark, the panel's Theme dropdown switches it (and the
-  // trail wash follows), the choice survives a reload, and the default
-  // population is 50,000.
+  // trail wash follows), and the choice survives a reload.
   const url = 'http://localhost:8934/index.html';
   await page.goto(url);
   await page.evaluate(() => { try { localStorage.removeItem('tidepool-theme'); } catch {} });
   await page.goto(url);
   await page.waitForFunction(() => window.__sim && window.__sim.engine);
+  await page.evaluate(() => window.__sim.ready);   // wait for startup auto-size
 
   const read = () => page.evaluate(async () => ({
     attr: document.documentElement.getAttribute('data-theme'),
@@ -29,6 +29,7 @@ async page => {
   const light = await read();
   await page.goto(url);
   await page.waitForFunction(() => window.__sim && window.__sim.engine);
+  await page.evaluate(() => window.__sim.ready);   // wait for startup auto-size
   const reloaded = await read();
   await pick('dark');
   await page.waitForTimeout(200);
@@ -36,7 +37,6 @@ async page => {
 
   const checks = {
     defaultDark: initial.attr === 'dark' && initial.stateTheme === 'dark' && initial.bg === '#071615',
-    defaultPop: initial.n === 50000,
     lightApplied: light.attr === 'light' && light.bg === '#edf1ea' && light.saved === 'light',
     persisted: reloaded.attr === 'light' && reloaded.stateTheme === 'light',
     backToDark: back.attr === 'dark' && back.saved === 'dark'

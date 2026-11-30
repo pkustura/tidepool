@@ -4,6 +4,7 @@ async page => {
   // stays 1), while the open controls sheet can still be scrolled by touch.
   await page.goto('http://localhost:8934/index.html');
   await page.waitForFunction(() => window.__sim && window.__sim.engine);
+  await page.evaluate(() => window.__sim.ready);   // wait for startup auto-size
   const cdp = await page.context().newCDPSession(page);
   const center = (sel) => page.evaluate((s) => {
     const r = document.querySelector(s).getBoundingClientRect();

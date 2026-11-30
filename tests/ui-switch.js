@@ -4,6 +4,7 @@ async page => {
   // Run with: playwright-cli run-code --filename=tests/ui-switch.js
   await page.goto('http://localhost:8934/index.html');
   await page.waitForFunction(() => window.__sim && window.__sim.camera);
+  await page.evaluate(() => window.__sim.ready);   // wait for startup auto-size
   // startup runs on CPU first and switches to WebGPU once the adapter answers
   await page.waitForFunction(() => window.__sim.engine.name === 'webgpu');
   const out = await page.evaluate(async () => {

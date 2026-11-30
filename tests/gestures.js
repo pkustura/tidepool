@@ -4,6 +4,7 @@ async page => {
   //   playwright-cli run-code --filename=tests/gestures.js
   await page.goto('http://localhost:8934/index.html');
   await page.waitForFunction(() => window.__sim && window.__sim.camera);
+  await page.evaluate(() => window.__sim.ready);   // wait for startup auto-size
 
   const res = await page.evaluate(() => {
     const sim = window.__sim;
