@@ -83,11 +83,27 @@ async page => {
   checks.cpuClamp = clamped.population === 50000
     && await page.evaluate(async () => (await window.__sim.particles()).n === 50000);
 
+  // A real mouse drag of the Group slider makes one new colony on release,
+  // and leaves the running colony alone mid-drag.
+  const groupRow = page.locator('#controls .tp-lblv', { has: page.locator('.tp-lblv_l', { hasText: /^Group$/ }) });
+  // Tweakpane's slider listens for mousedown on its track element.
+  const box = await groupRow.locator('.tp-sldv_t').boundingBox();
+  const beforeDrag = await page.evaluate(() => ({ n: window.__sim.history.entries().length, g: window.__sim.state.groupCount }));
+  await page.mouse.move(box.x + box.width - 2, box.y + box.height / 2);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(box.x + box.width - 2 - (box.width - 4) * i / 10, box.y + box.height / 2);
+  const midDrag = await page.evaluate(() => ({ n: window.__sim.history.entries().length, g: window.__sim.state.groupCount }));
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const afterDrag = await page.evaluate(() => ({ n: window.__sim.history.entries().length, g: window.__sim.state.groupCount }));
+  checks.groupDragOneEntry = afterDrag.n === beforeDrag.n + 1 && afterDrag.g === 1;
+  checks.groupDragNoMidChange = midDrag.n === beforeDrag.n && midDrag.g === beforeDrag.g;
+
   // Every entry's group count matches its matrices (Group writes the next
   // colony's count into state before the old colony is saved).
   checks.entriesConsistent = await page.evaluate(() => window.__sim.history.entries().every(e =>
     e.near.length === e.groupCount ** 2 && e.far.length === e.groupCount ** 2 &&
     e.mass.length === e.groupCount && e.weight.length === e.groupCount));
 
-  return { pass: Object.values(checks).every(Boolean), checks, labels: appended.labels };
+  return { pass: Object.values(checks).every(Boolean), checks, labels: appended.labels, beforeDrag, midDrag, afterDrag };
 }

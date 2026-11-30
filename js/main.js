@@ -224,8 +224,17 @@ function historyLabel(r){
   const groups = r.groupCount === 1 ? '1 group' : `${r.groupCount} groups`;
   return `No. ${String(r.specimenNo).padStart(4,'0')} · ${groups} · ${(RULE_MODES[r.ruleMode] || {}).label || r.ruleMode}`;
 }
+// Labels must be unique (the dropdown is keyed by them): the same colony can
+// appear twice, e.g. a link opened twice, so repeats get " (2)", " (3)"...
 function refreshHistoryUI(){
-  ui.setHistory({ labels: history.entries().map(historyLabel), current: history.currentIndex() });
+  const seen = new Map();
+  const labels = history.entries().map((r) => {
+    const base = historyLabel(r);
+    const n = (seen.get(base) || 0) + 1;
+    seen.set(base, n);
+    return n === 1 ? base : `${base} (${n})`;
+  });
+  ui.setHistory({ labels, current: history.currentIndex() });
 }
 // keepPopulation: keep this device's population (a shared link; see share.js).
 function applyRecipe(r, { keepPopulation = false } = {}){
@@ -280,6 +289,11 @@ function loadSharedFromHash({ atStartup = false } = {}){
     history.record(recipe);             // a link pasted into an open tab
   }
   applyRecipe(recipe, { keepPopulation: true });
+  // Clear the link from the address bar once loaded: otherwise copying the
+  // address later shares this colony rather than the one on screen, and
+  // pasting the same link again wouldn't fire hashchange. (window.history:
+  // the local `history` is the colony list.)
+  window.history.replaceState(null, '', location.pathname + location.search);
   return true;
 }
 // Share the current colony (identity plus its latest tweaks). Phones get the

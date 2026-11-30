@@ -54,6 +54,15 @@ async page => {
       roundTrip6: same(r6, decodeRecipe(c6)),
       codeLength6: c6.length,
       rejects: ['', 'xyz', c6.slice(0, -4), flipped, b64(v2)].map(c => decodeRecipe(c) === null),
+      // Crafted but well-formed links with values the app never generates.
+      rejectsCrafted: [
+        { ...recipeWith(2, 3), mass: Float32Array.of(1e-30, 1) },
+        { ...recipeWith(2, 3), near: Float32Array.of(1.5, 0, 0, 0) },
+        { ...recipeWith(2, 3), weight: Float32Array.of(1, -5) }
+      ].map(r => decodeRecipe(encodeRecipe(r)) === null),
+      acceptsBounds: decodeRecipe(encodeRecipe({ ...recipeWith(2, 3),
+        mass: Float32Array.of(0.5, 2.2), weight: Float32Array.of(0.3, 3),
+        near: Float32Array.of(-1, 1, -1, 1), far: Float32Array.of(1, -1, 1, -1) })) !== null,
       code3: encodeRecipe(shared3), code6: encodeRecipe(shared6),
       shared3: { near: bits(shared3.near), far: bits(shared3.far), density: 123000 / (6200 * 6200) }
     };
@@ -88,7 +97,8 @@ async page => {
     const h = s.history.entries();
     return { near: bits(s.rules.near), far: bits(s.rules.far), groupCount: s.state.groupCount,
       shown: document.getElementById('specimenNo').textContent, first: h[0].specimenNo, count: h.length,
-      density: s.state.population / (s.state.spaceSize * s.state.spaceSize), population: s.state.population };
+      density: s.state.population / (s.state.spaceSize * s.state.spaceSize), population: s.state.population,
+      hash: location.hash };
   });
 
   // Pasting another link into the open tab.
@@ -96,6 +106,16 @@ async page => {
   await page.waitForFunction(() => document.getElementById('specimenNo').textContent === '0077', null, { timeout: 10000 }).catch(() => {});
   const pasted = await page.evaluate(() => ({ groupCount: window.__sim.state.groupCount, count: window.__sim.history.entries().length,
     current: window.__sim.history.currentIndex(), shown: document.getElementById('specimenNo').textContent }));
+
+  // Re-pasting the first link loads it again, and the dropdown keeps both
+  // entries even though their labels are the same colony.
+  await page.evaluate((c) => { location.hash = '#c=' + c; }, codec.code3);
+  await page.waitForFunction(() => document.getElementById('specimenNo').textContent === '0042', null, { timeout: 10000 }).catch(() => {});
+  const repasted = await page.evaluate(() => {
+    const list = [...document.querySelectorAll('#controls select')].find(sel => [...sel.options].some(o => o.textContent.includes('No. ')));
+    const texts = list ? [...list.options].map(o => o.textContent) : [];
+    return { count: window.__sim.history.entries().length, options: texts.length, unique: new Set(texts).size, texts };
+  });
 
   // A CPU-only device.
   const p2 = await page.context().newPage();
@@ -117,8 +137,12 @@ async page => {
     openedSpecimen: opened.shown === '0042' && opened.first === 42 && opened.count === 1,
     openedDensity: near5(opened.density),
     pastedLoads: pasted.shown === '0077' && pasted.groupCount === 6 && pasted.count === 2 && pasted.current === 1,
+    rejectsCrafted: codec.rejectsCrafted.every(Boolean), acceptsBounds: codec.acceptsBounds,
+    hashCleared: opened.hash === '',
+    repasteLoads: repasted.count === 3,
+    dropdownKeepsAll: repasted.options === 3 && repasted.unique === 3,
     cpuClamped: cpu.engine === 'cpu' && cpu.population <= 50000 && cpu.shown === '0042',
     cpuDensity: near5(cpu.density)
   };
-  return { pass: Object.values(checks).every(Boolean), checks, codeLength6: codec.codeLength6, rejects: codec.rejects, shared, opened, pasted, cpu };
+  return { pass: Object.values(checks).every(Boolean), checks, repasted, codeLength6: codec.codeLength6, rejects: codec.rejects, shared, opened, pasted, cpu };
 }

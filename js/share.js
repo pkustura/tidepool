@@ -10,7 +10,7 @@
 //   u32 FNV-1a checksum of everything before it
 // The checksum rejects mistyped or truncated links instead of loading a
 // slightly different colony. Matrices are exact 32-bit floats.
-import { RULE_MODE_KEYS } from './sim.js';
+import { RULE_MODE_KEYS, MASS_MIN, MASS_MAX, WEIGHT_MIN, WEIGHT_MAX } from './sim.js';
 
 const VERSION = 1;
 const HEADER = 16;   // bytes before the float arrays
@@ -78,7 +78,12 @@ export function decodeRecipe(code){
     return a;
   };
   const near = take(g * g), far = take(g * g), mass = take(g), weight = take(g);
-  if (![near, far, mass, weight].every((a) => a.every(Number.isFinite))) return null;
+  // Only values the app itself can produce: the checksum stops typos, this
+  // stops crafted links (e.g. a near-zero mass) from wrecking the sim.
+  const EPS = 1e-6;
+  const within = (a, lo, hi) => a.every((x) => Number.isFinite(x) && x >= lo - EPS && x <= hi + EPS);
+  if (!within(near, -1, 1) || !within(far, -1, 1) || !within(mass, MASS_MIN, MASS_MAX)
+    || !within(weight, WEIGHT_MIN, WEIGHT_MAX)) return null;
   return { specimenNo: v.getUint16(3, true), ruleMode: mode, groupCount: g,
     near, far, mass, weight, population, spaceSize, reach, momentum };
 }

@@ -147,8 +147,17 @@ export function buildUI(handlers){
   const regimeBinding = pane.addBinding(state, 'ruleMode', { label: 'Regime', options: regimeOptions })
     .on('change', unlessSuppressed(() => handlers.onNewColony()));
 
-  const groupBinding = pane.addBinding(state, 'groupCount', { label: 'Group', min: 1, max: 6, step: 1 })
-    .on('change', unlessSuppressed(() => handlers.onNewColony()));
+  // Group drives a stand-in value and only takes effect on release (and only
+  // if it changed): every tick of a drag used to reroll the colony, add a
+  // history entry, and briefly run the sim with a group count that didn't
+  // match its rules.
+  const groupProxy = { groupCount: state.groupCount };
+  const groupBinding = pane.addBinding(groupProxy, 'groupCount', { label: 'Group', min: 1, max: 6, step: 1 })
+    .on('change', unlessSuppressed((ev) => {
+      if (!ev.last || ev.value === state.groupCount) return;
+      state.groupCount = ev.value;
+      handlers.onNewColony();
+    }));
 
   // Render, not physics: the frame fades by (1 - trailAlpha) instead of
   // being cleared. High = long comet trails, low = crisp dots.
@@ -199,6 +208,7 @@ export function buildUI(handlers){
   // After a colony is restored: every recipe-backed control at once.
   function refreshRecipe(){
     suppress = true;
+    groupProxy.groupCount = state.groupCount;
     for (const b of [regimeBinding, groupBinding, momentumBinding, reachBinding, popBinding, spaceBinding]) b.refresh();
     suppress = false;
   }
