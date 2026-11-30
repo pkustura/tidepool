@@ -92,6 +92,33 @@ export function buildUI(handlers){
     btnPause.title = state.paused ? 'Resume' : 'Pause';
   });
 
+  // Tweakpane fires change handlers when a binding is refreshed from code.
+  // While the code updates the panel itself (restoring a colony, auto-size),
+  // `suppress` makes those handlers ignore the echo, so e.g. refreshing
+  // Group doesn't reroll the colony it's restoring.
+  let suppress = false;
+  const unlessSuppressed = (fn) => (...args) => { if (!suppress) fn(...args); };
+
+  // History: every colony this session, newest last (main.js keeps the list).
+  const histFolder = pane.addFolder({ title: 'History', expanded: true });
+  const histProxy = { index: 0 };
+  let histList = null;
+  const btnPrev = histFolder.addButton({ title: '◀ Previous' }).on('click', () => handlers.onHistoryStep(-1));
+  const btnNext = histFolder.addButton({ title: 'Next ▶' }).on('click', () => handlers.onHistoryStep(1));
+  // Rebuilt whenever the list changes, since a list's options are fixed.
+  function setHistory({ labels, current }){
+    suppress = true;
+    if (histList) histList.dispose();
+    histProxy.index = current;
+    histList = histFolder.addBinding(histProxy, 'index', {
+      label: 'Specimen', index: 0,
+      options: Object.fromEntries(labels.map((label, i) => [label, i]))
+    }).on('change', unlessSuppressed((ev) => handlers.onHistorySelect(ev.value)));
+    suppress = false;
+    btnPrev.disabled = current <= 0;
+    btnNext.disabled = current >= labels.length - 1;
+  }
+
   // Stir: when on, a drag stirs the water instead of panning. The floating
   // Stir button mirrors it on phones, where the panel sits behind a sheet.
   const stirBtn = document.getElementById('stirToggle');
@@ -110,9 +137,11 @@ export function buildUI(handlers){
   });
 
   const regimeOptions = Object.fromEntries(RULE_MODE_KEYS.map((k) => [RULE_MODES[k].label, k]));
-  pane.addBinding(state, 'ruleMode', { label: 'Regime', options: regimeOptions }).on('change', () => handlers.onNewColony());
+  const regimeBinding = pane.addBinding(state, 'ruleMode', { label: 'Regime', options: regimeOptions })
+    .on('change', unlessSuppressed(() => handlers.onNewColony()));
 
-  pane.addBinding(state, 'groupCount', { label: 'Group', min: 1, max: 6, step: 1 }).on('change', () => handlers.onNewColony());
+  const groupBinding = pane.addBinding(state, 'groupCount', { label: 'Group', min: 1, max: 6, step: 1 })
+    .on('change', unlessSuppressed(() => handlers.onNewColony()));
 
   // Render, not physics: the frame fades by (1 - trailAlpha) instead of
   // being cleared. High = long comet trails, low = crisp dots.
@@ -128,14 +157,14 @@ export function buildUI(handlers){
   function buildPopulation(max){
     if (popBinding) popBinding.dispose();
     popBinding = dynFolder.addBinding(state, 'population', { label: 'Population', min: 200, max, step: 100, index: 0 })
-      .on('change', (ev) => { if (ev.last) handlers.onPopulation(); });   // reseed once per drag, not per input event
+      .on('change', unlessSuppressed((ev) => { if (ev.last) handlers.onPopulation(); }));   // reseed once per drag, not per input event
   }
   buildPopulation(state.engine === 'webgpu' ? GPU_MAX_POP : CPU_MAX_POP);
-  dynFolder.addBinding(state, 'momentum', { label: 'Momentum', min: 0.5, max: 0.99, step: 0.01 });
-  dynFolder.addBinding(state, 'reach', { label: 'Reach', min: 15, max: 150, step: 5 })
-    .on('change', () => handlers.onDynamics(false));
+  const momentumBinding = dynFolder.addBinding(state, 'momentum', { label: 'Momentum', min: 0.5, max: 0.99, step: 0.01 });
+  const reachBinding = dynFolder.addBinding(state, 'reach', { label: 'Reach', min: 15, max: 150, step: 5 })
+    .on('change', unlessSuppressed(() => handlers.onDynamics(false)));
   const spaceBinding = dynFolder.addBinding(state, 'spaceSize', { label: 'Space', min: 600, max: 20000, step: 200 })
-    .on('change', () => handlers.onDynamics(true));
+    .on('change', unlessSuppressed(() => handlers.onDynamics(true)));
   dynFolder.addBinding(state, 'timeScale', { label: 'Speed', min: 0.1, max: 4, step: 0.1 });
   // Re-time this device and resize the colony to suit it (js/calibrate.js).
   dynFolder.addButton({ title: 'Fit to device' }).on('click', () => handlers.onFitToDevice());
@@ -155,8 +184,16 @@ export function buildUI(handlers){
   // After auto-size sets population and space. Not pane.refresh(): that
   // re-reads the Mass/Ratio proxies and would overwrite live masses.
   function refreshDynamics(){
+    suppress = true;
     popBinding.refresh();
     spaceBinding.refresh();
+    suppress = false;
+  }
+  // After a colony is restored: every recipe-backed control at once.
+  function refreshRecipe(){
+    suppress = true;
+    for (const b of [regimeBinding, groupBinding, momentumBinding, reachBinding, popBinding, spaceBinding]) b.refresh();
+    suppress = false;
   }
 
   const physioFolder = pane.addFolder({ title: 'Physiology', expanded: !isNarrow });
@@ -211,5 +248,5 @@ export function buildUI(handlers){
     engineNote.style.display = available ? 'none' : 'block';
   }
 
-  return { refreshMatrix: renderMatrix, refreshPhysiology: refreshPhysiologyUI, refreshDynamics, setReadout, setEngine, setEngineAvailability };
+  return { refreshMatrix: renderMatrix, refreshPhysiology: refreshPhysiologyUI, refreshDynamics, refreshRecipe, setHistory, setReadout, setEngine, setEngineAvailability };
 }

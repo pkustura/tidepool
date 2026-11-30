@@ -1,4 +1,5 @@
-import { state, rules, CPU_MAX_POP, world, pointer, gridDims, seedColony, scatterColony, makeRules, initMass, initWeights } from './sim.js';
+import { state, rules, CPU_MAX_POP, RULE_MODES, world, pointer, gridDims, seedColony, scatterColony, makeRules, initMass, initWeights } from './sim.js';
+import { createHistory } from './history.js';
 import { camera, view, fitCamera } from './camera.js';
 import { createCpuEngine } from './cpu-engine.js';
 import { createGpuEngine } from './gpu-engine.js';
@@ -187,9 +188,81 @@ async function runAutoSize({ force = false } = {}){
   autoSizeSource = source;
 }
 
-function newColony(){
-  state.specimenNo++;
+// --- colony history (js/history.js) ---
+// A recipe is everything that defines a colony, minus viewing preferences
+// (speed, trail, theme, stir, engine). Going back reseeds from it: same
+// rules, fresh positions.
+const history = createHistory();
+let maxSpecimen = 0;   // specimen numbers stay unique across the session
+function captureRecipe(){
+  return {
+    specimenNo: state.specimenNo, ruleMode: state.ruleMode, groupCount: state.groupCount,
+    near: Float32Array.from(rules.near), far: Float32Array.from(rules.far),
+    mass: Float32Array.from(rules.mass), weight: Float32Array.from(rules.weight),
+    population: state.population, spaceSize: state.spaceSize,
+    reach: state.reach, momentum: state.momentum
+  };
+}
+// The parts of a colony the user can change after creating it (Physiology
+// and Dynamics sliders). Its identity (regime, group count, affinity
+// matrices) is fixed at creation and never re-captured: the Group and Regime
+// controls write the *next* colony's values into state before asking for it,
+// so re-capturing those on leave would mismatch them with the old matrices.
+function withLatestTweaks(entry){
+  return {
+    ...entry,
+    mass: Float32Array.from(rules.mass), weight: Float32Array.from(rules.weight),
+    population: state.population, spaceSize: state.spaceSize,
+    reach: state.reach, momentum: state.momentum
+  };
+}
+function showSpecimen(){
   document.getElementById('specimenNo').textContent = String(state.specimenNo).padStart(4,'0');
+}
+function historyLabel(r){
+  const groups = r.groupCount === 1 ? '1 group' : `${r.groupCount} groups`;
+  return `No. ${String(r.specimenNo).padStart(4,'0')} · ${groups} · ${(RULE_MODES[r.ruleMode] || {}).label || r.ruleMode}`;
+}
+function refreshHistoryUI(){
+  ui.setHistory({ labels: history.entries().map(historyLabel), current: history.currentIndex() });
+}
+// keepPopulation: keep this device's population (a shared link; see share.js).
+function applyRecipe(r, { keepPopulation = false } = {}){
+  state.specimenNo = r.specimenNo;
+  maxSpecimen = Math.max(maxSpecimen, r.specimenNo);
+  state.ruleMode = r.ruleMode;
+  state.groupCount = r.groupCount;
+  rules.near = Float32Array.from(r.near);
+  rules.far = Float32Array.from(r.far);
+  rules.mass = Float32Array.from(r.mass);
+  rules.weight = Float32Array.from(r.weight);
+  if (!keepPopulation) state.population = r.population;
+  if (engine.name === 'cpu') state.population = Math.min(state.population, CPU_MAX_POP);
+  state.spaceSize = r.spaceSize;
+  state.reach = r.reach;
+  state.momentum = r.momentum;
+  applyDynamics();
+  loadColony(seedColony(state.population));
+  state.generation = 0;
+  showSpecimen();
+  ui.refreshMatrix();
+  ui.refreshPhysiology();   // rebuilds the Mass/Ratio sliders from the restored rules
+  ui.refreshRecipe();
+  refreshHistoryUI();
+}
+// Leave the current colony (saving its latest settings) for another entry.
+function goToEntry(index){
+  const current = history.currentIndex();
+  if (index < 0 || index >= history.entries().length || index === current){ refreshHistoryUI(); return; }
+  history.update(current, withLatestTweaks(history.entries()[current]));
+  applyRecipe(history.select(index));
+}
+
+function newColony(){
+  const leaving = history.currentIndex();
+  if (leaving >= 0) history.update(leaving, withLatestTweaks(history.entries()[leaving]));
+  state.specimenNo = ++maxSpecimen;
+  showSpecimen();
   makeRules(state.groupCount);
   initMass(state.groupCount);
   initWeights(state.groupCount);
@@ -197,6 +270,8 @@ function newColony(){
   state.generation = 0;
   ui.refreshMatrix();
   ui.refreshPhysiology();
+  history.record(captureRecipe());
+  refreshHistoryUI();
 }
 
 // The read is async: drop the result if another colony was loaded or the
@@ -229,7 +304,9 @@ const ui = buildUI({
   },
   onTheme: applyTheme,
   onFitToDevice: () => autoSize({ force: true }),
-  onStir: () => input.refreshCursor()
+  onStir: () => input.refreshCursor(),
+  onHistorySelect: goToEntry,
+  onHistoryStep: (delta) => goToEntry(history.currentIndex() + delta)
 });
 
 let stepAcc = 0;
@@ -278,6 +355,7 @@ window.__sim = {
   particles(){ return engine.readParticles(); },
   grid(){ return engine.grid(); },  // WebGPU only
   autoSize,
+  history: { entries: () => history.entries(), currentIndex: () => history.currentIndex() },
   get autoSizeSource(){ return autoSizeSource; }
 };
 requestAnimationFrame(loop);
