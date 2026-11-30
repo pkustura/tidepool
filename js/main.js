@@ -1,4 +1,4 @@
-import { state, rules, CPU_MAX_POP, RULE_MODES, world, pointer, gridDims, seedColony, scatterColony, makeRules, initMass, initWeights, clamp } from './sim.js';
+import { state, rules, CPU_MAX_POP, GPU_MAX_POP, RULE_MODES, world, pointer, gridDims, seedColony, scatterColony, makeRules, initMass, initWeights, clamp } from './sim.js';
 import { encodeRecipe, decodeRecipe } from './share.js';
 import { createHistory } from './history.js';
 import { camera, view, fitCamera } from './camera.js';
@@ -236,8 +236,7 @@ function refreshHistoryUI(){
   });
   ui.setHistory({ labels, current: history.currentIndex() });
 }
-// keepPopulation: keep this device's population (a shared link; see share.js).
-function applyRecipe(r, { keepPopulation = false } = {}){
+function applyRecipe(r){
   state.specimenNo = r.specimenNo;
   maxSpecimen = Math.max(maxSpecimen, r.specimenNo);
   state.ruleMode = r.ruleMode;
@@ -246,7 +245,7 @@ function applyRecipe(r, { keepPopulation = false } = {}){
   rules.far = Float32Array.from(r.far);
   rules.mass = Float32Array.from(r.mass);
   rules.weight = Float32Array.from(r.weight);
-  if (!keepPopulation) state.population = r.population;
+  state.population = r.population;
   if (engine.name === 'cpu') state.population = Math.min(state.population, CPU_MAX_POP);
   state.spaceSize = r.spaceSize;
   state.reach = r.reach;
@@ -277,8 +276,12 @@ function loadSharedFromHash({ atStartup = false } = {}){
   const shared = m && decodeRecipe(m[1]);
   if (!shared) return false;
   const density = shared.population / (shared.spaceSize * shared.spaceSize);
-  const population = engine.name === 'cpu' ? Math.min(state.population, CPU_MAX_POP) : state.population;
-  const spaceSize = clamp(Math.round(Math.sqrt(population / density) / 200) * 200, 600, 20000);
+  const maxPop = engine.name === 'cpu' ? CPU_MAX_POP : GPU_MAX_POP;
+  const target = Math.min(state.population, maxPop);
+  const spaceSize = clamp(Math.round(Math.sqrt(target / density) / 200) * 200, 600, 20000);
+  // Then fit the population to the rounded tank: rounding a small tank to
+  // 200 units alone moves the density by up to ~8%.
+  const population = clamp(Math.round(density * spaceSize * spaceSize / 100) * 100, 200, maxPop);
   const recipe = { ...shared, population, spaceSize };
   const current = history.currentIndex();
   if (atStartup && history.entries().length === 1){
@@ -288,7 +291,7 @@ function loadSharedFromHash({ atStartup = false } = {}){
     if (current >= 0) history.update(current, withLatestTweaks(history.entries()[current]));
     history.record(recipe);             // a link pasted into an open tab
   }
-  applyRecipe(recipe, { keepPopulation: true });
+  applyRecipe(recipe);   // population already fitted to this device above
   // Clear the link from the address bar once loaded: otherwise copying the
   // address later shares this colony rather than the one on screen, and
   // pasting the same link again wouldn't fire hashchange. (window.history:
