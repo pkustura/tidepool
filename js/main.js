@@ -210,7 +210,7 @@ function scatter(){
   }).catch(() => {});   // e.g. device lost mid-read; the fallback handles it
 }
 
-attachInput(layer);
+const input = attachInput(layer);
 const ui = buildUI({
   async onEngine(name){
     // A failed switch leaves the active engine in place; make the panel say so.
@@ -228,7 +228,8 @@ const ui = buildUI({
     loadColony(seedColony(state.population));
   },
   onTheme: applyTheme,
-  onFitToDevice: () => autoSize({ force: true })
+  onFitToDevice: () => autoSize({ force: true }),
+  onStir: () => input.refreshCursor()
 });
 
 let stepAcc = 0;

@@ -1,8 +1,11 @@
-import { pointer, MIN_ZOOM, MAX_ZOOM, clamp } from './sim.js';
+import { state, pointer, MIN_ZOOM, MAX_ZOOM, clamp } from './sim.js';
 import { camera, view, screenToWorld } from './camera.js';
 
-// Mouse pan, wheel zoom, shift-drag stir and touch gestures. Listeners sit on
-// the canvas layer so they work whichever canvas is showing.
+// Drag, wheel zoom, stir and touch gestures. Listeners sit on the canvas
+// layer so they work whichever canvas is showing. A drag pans, or stirs when
+// state.stirEnabled is on; on desktop, Shift flips that for one drag. Two
+// fingers always pan and pinch-zoom. Returns { refreshCursor } for when the
+// Stir toggle changes.
 export function attachInput(layer){
   // Never let the browser zoom the page itself. iOS Safari fires its own
   // gesture events for pinches (and ignores user-scalable=no), and desktop
@@ -29,20 +32,24 @@ export function attachInput(layer){
     camera.cy = wy - (sy - view.h/2)/newZoom;
     camera.zoom = newZoom;
   }, { passive:false });
-  // plain drag pans the camera; shift+drag stirs the water. Decided once
-  // at pointerdown so a drag doesn't switch modes mid-gesture.
+  // A drag's mode is decided once, at pointerdown, so it can't switch
+  // mid-gesture.
   let dragMode = null; // 'pan' | 'stir'
   const dragLast = { x:0, y:0 };
+  let shiftHeld = false;
+  const idleCursor = () => (state.stirEnabled !== shiftHeld) ? 'crosshair' : 'grab';
+  function refreshCursor(){ if (!dragMode) layer.style.cursor = idleCursor(); }
 
   // --- touch gestures ---
-  // Phones have no shift key, so touch gets its own mapping: one finger
-  // stirs, two fingers pan and pinch-zoom like a map. Mouse and pen keep
-  // the drag / shift-drag / wheel scheme. Once a gesture has used two
-  // fingers it stays a camera gesture until every finger lifts — otherwise
-  // lifting one finger mid-pinch would start a stir under the other.
+  // One finger pans or stirs per the Stir toggle; two fingers pan and
+  // pinch-zoom like a map. Once a gesture has used two fingers it stays a
+  // camera gesture until every finger lifts, so lifting one finger mid-pinch
+  // can't start a pan jump or a stir under the other.
   const touches = new Map(); // pointerId -> {x, y} in canvas CSS px
   let touchCamera = false;
+  let touchStir = false;     // this one-finger gesture stirs (else pans)
   let pinchLast = null;      // {mx, my, dist} as of the previous move
+  let panLast = null;        // one-finger pan: previous position
 
   function canvasXY(e){
     const r = layer.getBoundingClientRect();
@@ -61,7 +68,8 @@ export function attachInput(layer){
     const s = canvasXY(e);
     touches.set(e.pointerId, s);
     if (touches.size === 1 && !touchCamera){
-      stirAt(s);
+      touchStir = state.stirEnabled;
+      if (touchStir) stirAt(s); else panLast = s;
     } else if (touches.size >= 2){
       touchCamera = true;
       pointer.active = false;
@@ -72,7 +80,15 @@ export function attachInput(layer){
     if (!touches.has(e.pointerId)) return;
     const s = canvasXY(e);
     touches.set(e.pointerId, s);
-    if (!touchCamera){ stirAt(s); return; }
+    if (!touchCamera){
+      if (touchStir){ stirAt(s); return; }
+      if (panLast){
+        camera.cx -= (s.x - panLast.x)/camera.zoom;
+        camera.cy -= (s.y - panLast.y)/camera.zoom;
+      }
+      panLast = s;
+      return;
+    }
     if (touches.size < 2) return;
     const now = pinchState();
     // Pan by how far the midpoint moved, then zoom about the new midpoint,
@@ -94,6 +110,7 @@ export function attachInput(layer){
       touchCamera = false;
       pointer.active = false;
       pinchLast = null;
+      panLast = null;
     } else if (touchCamera && touches.size >= 2){
       // The finger pair changed; rebase so the camera doesn't jump.
       pinchLast = pinchState();
@@ -105,7 +122,7 @@ export function attachInput(layer){
     const r = layer.getBoundingClientRect();
     dragLast.x = e.clientX - r.left;
     dragLast.y = e.clientY - r.top;
-    if (e.shiftKey){
+    if (state.stirEnabled !== e.shiftKey){
       dragMode = 'stir';
       pointer.active = true;
       const p = pointerPos(e); pointer.x = p.x; pointer.y = p.y;
@@ -134,15 +151,17 @@ export function attachInput(layer){
     if (e.pointerType === 'touch'){ touchUp(e); return; }
     pointer.active = false;
     dragMode = null;
-    layer.style.cursor = 'grab';
+    layer.style.cursor = idleCursor();
   }
   window.addEventListener('pointerup', pointerEnd);
   window.addEventListener('pointercancel', pointerEnd);
   layer.addEventListener('contextmenu', (e) => { e.preventDefault(); });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Shift' && !dragMode) layer.style.cursor = 'crosshair';
+    if (e.key === 'Shift'){ shiftHeld = true; refreshCursor(); }
   });
   window.addEventListener('keyup', (e) => {
-    if (e.key === 'Shift' && !dragMode) layer.style.cursor = 'grab';
+    if (e.key === 'Shift'){ shiftHeld = false; refreshCursor(); }
   });
+  refreshCursor();
+  return { refreshCursor };
 }

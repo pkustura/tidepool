@@ -92,6 +92,23 @@ export function buildUI(handlers){
     btnPause.title = state.paused ? 'Resume' : 'Pause';
   });
 
+  // Stir: when on, a drag stirs the water instead of panning. The floating
+  // Stir button mirrors it on phones, where the panel sits behind a sheet.
+  const stirBtn = document.getElementById('stirToggle');
+  function syncStir(){
+    stirBtn.setAttribute('aria-pressed', String(state.stirEnabled));
+    stirBtn.classList.toggle('on', state.stirEnabled);
+    handlers.onStir();
+  }
+  const stirBinding = pane.addBinding(state, 'stirEnabled', { label: 'Stir' })
+    .on('change', syncStir);
+  pane.addBinding(state, 'stirStrength', { label: 'Stir strength', min: 0.5, max: 20, step: 0.5 });
+  stirBtn.addEventListener('click', () => {
+    state.stirEnabled = !state.stirEnabled;
+    stirBinding.refresh();
+    syncStir();
+  });
+
   const regimeOptions = Object.fromEntries(RULE_MODE_KEYS.map((k) => [RULE_MODES[k].label, k]));
   pane.addBinding(state, 'ruleMode', { label: 'Regime', options: regimeOptions }).on('change', () => handlers.onNewColony());
 

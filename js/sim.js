@@ -12,7 +12,6 @@ export const PALETTE = [
 
 export const COLLISION_R = 8;
 export const STIR_RADIUS = 150;
-export const STIR_STRENGTH = 0.9;
 export const WALL_MARGIN = 28;
 export const WALL_FORCE = 0.35;
 export const WALL_DAMP = 0.35;
@@ -27,6 +26,10 @@ export const state = {
   groupCount: 5,
   engine: 'cpu',   // active engine name; ui.setEngine keeps it in step
   population: 50000,
+  // Stir: off by default, so a drag pans; on, a drag stirs (Shift flips it
+  // for one drag on desktop). Strength scales the tangential push.
+  stirEnabled: false,
+  stirStrength: 4,
   theme: 'dark',    // 'dark' | 'light' | 'system'; applied by main.js
   momentum: 0.75,
   reach: 35,

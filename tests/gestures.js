@@ -1,6 +1,8 @@
 async page => {
-  // Input gestures on the canvas: touch (stir, pan, pinch, leftover finger,
-  // cancel) and mouse (drag, shift-drag, wheel). Run with:
+  // Input gestures on the canvas. Stir is a toggle (off by default):
+  //  - off: one finger and mouse drag pan; shift-drag stirs.
+  //  - on: one finger and mouse drag stir; shift-drag pans.
+  // Two fingers always pan and pinch-zoom; the wheel always zooms. Run with:
   //   playwright-cli run-code --filename=tests/gestures.js
   await page.goto('http://localhost:8934/index.html');
   await page.waitForFunction(() => window.__sim && window.__sim.camera);
@@ -30,6 +32,21 @@ async page => {
       ptr.active = false;
     };
 
+    check('stir off by default', sim.state.stirEnabled === false, { stirEnabled: sim.state.stirEnabled });
+
+    // --- stir OFF: one finger pans ---
+    reset();
+    let cx0 = cam.cx, cy0 = cam.cy, z0 = cam.zoom;
+    fire(canvas, 'pointerdown', 'touch', 7, 300, 250);
+    check('stir off: touch no stir', !ptr.active, { active: ptr.active });
+    fire(canvas, 'pointermove', 'touch', 7, 340, 280);
+    check('stir off: one finger pans x', near(cam.cx, cx0 - 40/z0), { cx: cam.cx, want: cx0 - 40/z0 });
+    check('stir off: one finger pans y', near(cam.cy, cy0 - 30/z0), { cy: cam.cy, want: cy0 - 30/z0 });
+    fire(canvas, 'pointerup', 'touch', 7, 340, 280);
+
+    // --- stir ON for the touch section below ---
+    sim.state.stirEnabled = true;
+
     // --- touch: one finger stirs ---
     reset();
     let w = worldOf(300, 250);
@@ -44,7 +61,7 @@ async page => {
     check('second finger stops stir', !ptr.active, { active: ptr.active });
 
     // --- two-finger pan ---
-    let cx0 = cam.cx, cy0 = cam.cy, z0 = cam.zoom;
+    cx0 = cam.cx; cy0 = cam.cy; z0 = cam.zoom;
     fire(canvas, 'pointermove', 'touch', 1, 370, 310);
     fire(canvas, 'pointermove', 'touch', 2, 470, 310);
     check('pan cx', near(cam.cx, cx0 - 30/z0), { cx: cam.cx, want: cx0 - 30/z0 });
@@ -81,6 +98,22 @@ async page => {
     // --- pointercancel releases ---
     fire(window, 'pointercancel', 'touch', 3, 120, 130);
     check('pointercancel releases stir', !ptr.active, { active: ptr.active });
+
+    // --- stir ON: mouse drag stirs, shift-drag pans ---
+    reset();
+    fire(canvas, 'pointerdown', 'mouse', 12, 200, 200);
+    w = worldOf(200, 200);
+    check('stir on: mouse drag stirs', ptr.active && near(ptr.x, w.x) && near(ptr.y, w.y), { x: ptr.x, y: ptr.y, w });
+    check('stir on: mouse drag does not pan', cam.cx === 800 && cam.cy === 800, { cx: cam.cx });
+    fire(window, 'pointerup', 'mouse', 12, 200, 200);
+    reset();
+    fire(canvas, 'pointerdown', 'mouse', 13, 200, 200, { shiftKey: true });
+    fire(window, 'pointermove', 'mouse', 13, 240, 230, { shiftKey: true });
+    check('stir on: shift-drag pans', near(cam.cx, 800 - 40) && !ptr.active, { cx: cam.cx, active: ptr.active });
+    fire(window, 'pointerup', 'mouse', 13, 240, 230);
+
+    // --- stir OFF again for the mouse sections below ---
+    sim.state.stirEnabled = false;
 
     // --- mouse drag pans, no stir ---
     reset();

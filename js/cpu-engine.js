@@ -3,7 +3,7 @@
 // engine must match its physics. See js/engine.js for the Engine interface.
 import {
   state, rules, world, pointer, gridDims, makeColony, PALETTE,
-  COLLISION_R, STIR_RADIUS, STIR_STRENGTH,
+  COLLISION_R, STIR_RADIUS,
   WALL_MARGIN, WALL_FORCE, WALL_DAMP, FORCE_SCALE
 } from './sim.js';
 import { camera, view } from './camera.js';
@@ -238,7 +238,7 @@ export function createCpuEngine(canvas){
     // pointer stir (tangential swirl)
     if (pointer.active){
       const stirAccel = new Float32Array(count);
-      for (let g=0; g<count; g++) stirAccel[g] = STIR_STRENGTH/rules.mass[g];
+      for (let g=0; g<count; g++) stirAccel[g] = state.stirStrength/rules.mass[g];
       for (let i2=0;i2<n;i2++){
         const ddx2 = px[i2]-pointer.x, ddy2 = py[i2]-pointer.y;
         const d2b = ddx2*ddx2+ddy2*ddy2;

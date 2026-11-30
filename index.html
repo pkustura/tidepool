@@ -222,6 +222,14 @@
     letter-spacing: 0.08em; text-transform: uppercase;
     cursor: pointer;
   }
+  /* Phone shortcut for the panel's Stir toggle, bottom-left (the readout
+     that lives there on desktop is hidden on phones). */
+  .stir-toggle{
+    right: auto;
+    left: calc(16px + env(safe-area-inset-left));
+    min-width: 72px;
+  }
+  .stir-toggle.on{ background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 
   @media (max-width: 620px){
     .tag{
@@ -276,6 +284,8 @@
     <div class="field">Specimen no. <span id="specimenNo">0001</span></div>
   </header>
 
+  <button class="controls-toggle stir-toggle" id="stirToggle" type="button"
+    aria-pressed="false">Stir</button>
   <button class="controls-toggle" id="controlsToggle" type="button"
     aria-expanded="false" aria-controls="controlColumn">Controls</button>
 

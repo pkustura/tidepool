@@ -9,7 +9,7 @@
 import { camera, view } from './camera.js';
 import {
   state, rules, world, pointer, gridDims, makeColony, PALETTE,
-  COLLISION_R, STIR_RADIUS, STIR_STRENGTH,
+  COLLISION_R, STIR_RADIUS,
   WALL_MARGIN, WALL_FORCE, WALL_DAMP, FORCE_SCALE
 } from './sim.js';
 import {
@@ -179,7 +179,7 @@ function makeEngine(canvas, device, context, format, onLost){
     pu.set([cols, rows, n, state.groupCount], 4);
     pf.set([reach, COLLISION_R, mid, state.momentum], 8);
     pf.set([FORCE_SCALE, WALL_MARGIN, WALL_FORCE, WALL_DAMP], 12);
-    pf.set([pointer.x, pointer.y, STIR_RADIUS, STIR_STRENGTH], 16);
+    pf.set([pointer.x, pointer.y, STIR_RADIUS, state.stirStrength], 16);
     pu.set([pointer.active ? 1 : 0, numCells, 0, 0], 20);
     pf.set([1 / COLLISION_R, 1 / (mid - COLLISION_R), 1 / (reach - mid), 0], 24);
     device.queue.writeBuffer(paramsBuf, 0, paramsData);
