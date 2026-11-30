@@ -105,6 +105,13 @@ export function buildUI(handlers){
   let histList = null;
   const btnPrev = histFolder.addButton({ title: '◀ Previous' }).on('click', () => handlers.onHistoryStep(-1));
   const btnNext = histFolder.addButton({ title: 'Next ▶' }).on('click', () => handlers.onHistoryStep(1));
+  const btnShare = histFolder.addButton({ title: 'Share link' }).on('click', () => handlers.onShare());
+  let shareTimer = 0;
+  function flashShare(text){
+    btnShare.title = text;
+    clearTimeout(shareTimer);
+    shareTimer = setTimeout(() => { btnShare.title = 'Share link'; }, 1500);
+  }
   // Rebuilt whenever the list changes, since a list's options are fixed.
   function setHistory({ labels, current }){
     suppress = true;
@@ -248,5 +255,5 @@ export function buildUI(handlers){
     engineNote.style.display = available ? 'none' : 'block';
   }
 
-  return { refreshMatrix: renderMatrix, refreshPhysiology: refreshPhysiologyUI, refreshDynamics, refreshRecipe, setHistory, setReadout, setEngine, setEngineAvailability };
+  return { refreshMatrix: renderMatrix, refreshPhysiology: refreshPhysiologyUI, refreshDynamics, refreshRecipe, setHistory, flashShare, setReadout, setEngine, setEngineAvailability };
 }

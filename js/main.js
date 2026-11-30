@@ -1,4 +1,5 @@
-import { state, rules, CPU_MAX_POP, RULE_MODES, world, pointer, gridDims, seedColony, scatterColony, makeRules, initMass, initWeights } from './sim.js';
+import { state, rules, CPU_MAX_POP, RULE_MODES, world, pointer, gridDims, seedColony, scatterColony, makeRules, initMass, initWeights, clamp } from './sim.js';
+import { encodeRecipe, decodeRecipe } from './share.js';
 import { createHistory } from './history.js';
 import { camera, view, fitCamera } from './camera.js';
 import { createCpuEngine } from './cpu-engine.js';
@@ -258,6 +259,46 @@ function goToEntry(index){
   applyRecipe(history.select(index));
 }
 
+// --- share links (js/share.js) ---
+// Opening a link keeps this device's (auto-sized) population and sizes the
+// tank so the density matches the sharer's colony: rules come from the link,
+// load comes from this device.
+function loadSharedFromHash({ atStartup = false } = {}){
+  const m = location.hash.match(/^#c=([A-Za-z0-9_-]+)$/);
+  const shared = m && decodeRecipe(m[1]);
+  if (!shared) return false;
+  const density = shared.population / (shared.spaceSize * shared.spaceSize);
+  const population = engine.name === 'cpu' ? Math.min(state.population, CPU_MAX_POP) : state.population;
+  const spaceSize = clamp(Math.round(Math.sqrt(population / density) / 200) * 200, 600, 20000);
+  const recipe = { ...shared, population, spaceSize };
+  const current = history.currentIndex();
+  if (atStartup && history.entries().length === 1){
+    history.update(0, recipe);          // replaces the random first colony
+    history.select(0);
+  } else {
+    if (current >= 0) history.update(current, withLatestTweaks(history.entries()[current]));
+    history.record(recipe);             // a link pasted into an open tab
+  }
+  applyRecipe(recipe, { keepPopulation: true });
+  return true;
+}
+// Share the current colony (identity plus its latest tweaks). Phones get the
+// system share sheet; elsewhere the link is copied.
+async function shareColony(){
+  const entry = history.entries()[history.currentIndex()];
+  const url = location.origin + location.pathname + '#c=' + encodeRecipe(withLatestTweaks(entry));
+  if (navigator.share){
+    try { await navigator.share({ title: 'Tidepool', url }); } catch {}   // cancelled is fine
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    ui.flashShare('Copied');
+  } catch {
+    window.prompt('Copy this link', url);   // no clipboard access
+  }
+}
+
 function newColony(){
   const leaving = history.currentIndex();
   if (leaving >= 0) history.update(leaving, withLatestTweaks(history.entries()[leaving]));
@@ -306,7 +347,8 @@ const ui = buildUI({
   onFitToDevice: () => autoSize({ force: true }),
   onStir: () => input.refreshCursor(),
   onHistorySelect: goToEntry,
-  onHistoryStep: (delta) => goToEntry(history.currentIndex() + delta)
+  onHistoryStep: (delta) => goToEntry(history.currentIndex() + delta),
+  onShare: shareColony
 });
 
 let stepAcc = 0;
@@ -363,4 +405,9 @@ requestAnimationFrame(loop);
 // failed or slow attempt leaves the CPU engine running. Then size the colony
 // to the device. `ready` settles when both are done, success or not; tests
 // wait on it so a late resize can't overwrite their own setup.
-window.__sim.ready = setEngine('webgpu').catch(() => {}).then(() => autoSize()).catch(() => {});
+window.__sim.ready = setEngine('webgpu').catch(() => {}).then(() => autoSize()).catch(() => {})
+  .then(() => { loadSharedFromHash({ atStartup: true }); }).catch(() => {});
+// A link pasted into an already-open tab only changes the hash (no reload).
+window.addEventListener('hashchange', () => {
+  window.__sim.ready.then(() => loadSharedFromHash());
+});
