@@ -438,9 +438,9 @@
   </div>
 
   <div class="action-bar" id="actionBar" role="toolbar" aria-label="Colony actions">
-    <button id="btnPrev" type="button" aria-label="Previous colony" title="Previous colony" disabled>◀</button>
+    <button id="btnPrev" type="button" aria-label="Previous colony" title="Previous colony" disabled><svg viewBox="0 0 10 10" width="12" height="12" aria-hidden="true"><path d="M8 1v8L2 5z" fill="currentColor"/></svg></button>
     <button id="btnNew" type="button" aria-label="New colony"><span class="new-long">New colony</span><span class="new-short">New</span></button>
-    <button id="btnNext" type="button" aria-label="Next colony" title="Next colony" disabled>▶</button>
+    <button id="btnNext" type="button" aria-label="Next colony" title="Next colony" disabled><svg viewBox="0 0 10 10" width="12" height="12" aria-hidden="true"><path d="M2 1v8l6-4z" fill="currentColor"/></svg></button>
     <i></i>
     <button id="btnPause" type="button">Pause</button>
     <button id="btnScatter" type="button">Scatter</button>
@@ -451,6 +451,25 @@
   </div>
 </div>
 
-<script type="module" src="js/main.js"></script>
+<!-- stamp:start (written by stamp.js) -->
+<script type="importmap">
+{
+  "imports": {
+    "./js/affinities.js": "./js/affinities.js?v=76e62c6ead",
+    "./js/calibrate.js": "./js/calibrate.js?v=76e62c6ead",
+    "./js/camera.js": "./js/camera.js?v=76e62c6ead",
+    "./js/cpu-engine.js": "./js/cpu-engine.js?v=76e62c6ead",
+    "./js/gpu-engine.js": "./js/gpu-engine.js?v=76e62c6ead",
+    "./js/gpu-shaders.js": "./js/gpu-shaders.js?v=76e62c6ead",
+    "./js/history.js": "./js/history.js?v=76e62c6ead",
+    "./js/input.js": "./js/input.js?v=76e62c6ead",
+    "./js/share.js": "./js/share.js?v=76e62c6ead",
+    "./js/sim.js": "./js/sim.js?v=76e62c6ead",
+    "./js/ui.js": "./js/ui.js?v=76e62c6ead"
+  }
+}
+</script>
+<script type="module" src="js/main.js?v=76e62c6ead"></script>
+<!-- stamp:end -->
 </body>
 </html>
