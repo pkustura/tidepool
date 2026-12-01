@@ -193,7 +193,7 @@ export function buildUI(handlers){
     const fit = Math.sqrt(state.population / TARGET_DENSITY) * rnd(0.71, 1.4);
     state.spaceSize = Math.min(20000, Math.max(600, Math.round(fit / 200) * 200));
     state.timeScale = +rnd(0.1, 4).toFixed(1);
-    handlers.onDynamics(true);
+    handlers.onDynamicsRandomize();
     pane.refresh();
   });
 
@@ -204,6 +204,14 @@ export function buildUI(handlers){
     popBinding.refresh();
     spaceBinding.refresh();
     suppress = false;
+  }
+  // This device's limits (js/calibrate.js), which move as the sliders do: each
+  // depends on the other two, never on its own slider's value, so the one
+  // being dragged keeps its range. Changing a range fires no change event.
+  function setCaps({ populationMax, reachMax, spaceMin }){
+    popBinding.max = populationMax;
+    reachBinding.max = reachMax;
+    spaceBinding.min = spaceMin;
   }
   // After a colony is restored: every recipe-backed control at once.
   function refreshRecipe(){
@@ -265,5 +273,5 @@ export function buildUI(handlers){
     engineNote.style.display = available ? 'none' : 'block';
   }
 
-  return { refreshMatrix: renderMatrix, refreshPhysiology: refreshPhysiologyUI, refreshDynamics, refreshRecipe, setHistory, flashShare, setReadout, setEngine, setEngineAvailability };
+  return { refreshMatrix: renderMatrix, refreshPhysiology: refreshPhysiologyUI, refreshDynamics, refreshRecipe, setCaps, setHistory, flashShare, setReadout, setEngine, setEngineAvailability };
 }

@@ -68,12 +68,15 @@ export function clamp(v, lo, hi){ return Math.min(hi, Math.max(lo, v)); }
 
 export function rnd(a,b){ return a + Math.random()*(b-a); }
 
-// Cell size is at least 20 so the grid stays under 300 x 300 cells.
+// Cell size is at least 20 so the grid stays under 300 x 300 cells. Cells
+// normally match reach. Very large tanks grow them so the GPU grid stays
+// within 512 x 512 cells (its prefix sum's limit); a cell bigger than reach
+// is still correct, the 3x3 scan just checks more candidates.
+export function cellSizeFor(space, reach){
+  return Math.max(20, reach, Math.ceil(space / 512));
+}
 export function gridDims(){
-  // Cells normally match reach. Very large tanks grow them so the GPU grid
-  // stays within 512 x 512 cells (its prefix sum's limit); a cell bigger
-  // than reach is still correct, the 3x3 scan just checks more candidates.
-  const cellSize = Math.max(20, state.reach, Math.ceil(Math.max(world.w, world.h) / 512));
+  const cellSize = cellSizeFor(Math.max(world.w, world.h), state.reach);
   return {
     cellSize,
     cols: Math.max(1, Math.ceil(world.w/cellSize)),

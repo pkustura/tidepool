@@ -1,6 +1,6 @@
 # Auto-size the colony on load: short design
 
-Date: 2026-11-30
+Date: 2026-11-30. The probe, cache and fallback were revised in [2026-12-01-device-caps-design.md](2026-12-01-device-caps-design.md).
 
 ## Intent
 

@@ -7,8 +7,8 @@ async page => {
   //     sim paused, and a Pause pressed during a probe is respected after it.
   //   playwright-cli run-code --filename=tests/autosize-guards.js
   const url = 'http://localhost:8934/index.html';
-  const KEY = 'tidepool-autosize-v1';
-  const KNOWN = { webgpu: { probeN: 100000, msPerStep: 0.5 } };
+  const KEY = 'tidepool-autosize-v2';
+  const KNOWN = { webgpu: { perParticle: 1e-6, perCandidate: 5e-8 } };
   const fresh = async () => {
     await page.goto(url);
     await page.evaluate(([k, v]) => localStorage.setItem(k, JSON.stringify(v)), [KEY, KNOWN]);
@@ -21,7 +21,7 @@ async page => {
     return {
       engine: s.engine.name, population: s.state.population, n: (await s.particles()).n,
       source: s.autoSizeSource, paused: s.state.paused,
-      cachedGpuMs: (JSON.parse(localStorage.getItem(k)) || {}).webgpu?.msPerStep
+      cachedGpu: (JSON.parse(localStorage.getItem(k)) || {}).webgpu?.perCandidate
     };
   }, KEY);
 
@@ -61,9 +61,9 @@ async page => {
 
   const checks = {
     lostOnCpu: lost.engine === 'cpu' && lost.population <= 50000 && lost.n <= 50000,
-    lostCacheKept: lost.cachedGpuMs === 0.5,
+    lostCacheKept: lost.cachedGpu === 5e-8,
     switchedOnCpu: switched.engine === 'cpu' && switched.population <= 50000 && switched.n <= 50000,
-    switchedCacheKept: switched.cachedGpuMs === 0.5,
+    switchedCacheKept: switched.cachedGpu === 5e-8,
     overlapNotPaused: overlapped.paused === false && overlapped.n === overlapped.population,
     userPauseKept: pausedDuring.paused === true
   };

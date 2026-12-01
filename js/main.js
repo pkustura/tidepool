@@ -1,4 +1,4 @@
-import { state, rules, CPU_MAX_POP, GPU_MAX_POP, RULE_MODES, world, pointer, gridDims, seedColony, scatterColony, makeRules, initMass, initWeights, clamp } from './sim.js';
+import { state, rules, CPU_MAX_POP, RULE_MODES, world, pointer, gridDims, seedColony, scatterColony, makeRules, initMass, initWeights, clamp } from './sim.js';
 import { encodeRecipe, decodeRecipe } from './share.js';
 import { createHistory } from './history.js';
 import { camera, view, fitCamera } from './camera.js';
@@ -6,7 +6,10 @@ import { createCpuEngine } from './cpu-engine.js';
 import { createGpuEngine } from './gpu-engine.js';
 import { attachInput } from './input.js';
 import { buildUI } from './ui.js';
-import { chooseSize, probeSpace, PROBE, FALLBACK } from './calibrate.js';
+import {
+  chooseSize, probeSpace, solveCost, usableCost, readCosts, capsFor, fitToCaps, fitDynamics,
+  PROBE, FALLBACK, DEFAULT_COST, MAX_POP
+} from './calibrate.js';
 
 const canvas = document.getElementById('pool');
 const layer = document.getElementById('canvasLayer');
@@ -47,6 +50,7 @@ async function setEngine(name){
   engine.resize();
   ui.setEngine(name);
   loadColony(seedColony(state.population));
+  refreshCaps();
   return true;
 }
 
@@ -54,7 +58,7 @@ async function setEngine(name){
 function onGpuLost(){
   gpuEngine = null;
   gpuCreating = null;
-  if (engine.name === 'webgpu') setEngine('cpu');
+  if (engine.name === 'webgpu') setEngine('cpu').then(settleEngine).catch(() => {});
   ui.setEngineAvailability(false, 'WebGPU lost, using CPU');
 }
 
@@ -112,81 +116,154 @@ function applyDynamics(){
   world.h = state.spaceSize;
   engine.setGrid();
   fitCamera();
+  refreshCaps();
 }
 
-// --- auto-size (js/calibrate.js) ---
-// Time a throwaway colony on the active engine, then size the real one to
-// the device. The measurement, not the chosen size, is cached per engine, so
-// the screen cap is recomputed for whatever viewport the page loads in.
-const AUTOSIZE_KEY = 'tidepool-autosize-v1';
+// --- auto-size and caps (js/calibrate.js) ---
+// Time a throwaway colony on the active engine, then size the real one to the
+// device and limit what the sliders can ask of it. What's cached is the cost
+// of a step per engine, not the sizes worked out from it, so the screen cap is
+// recomputed for whatever viewport the page loads in.
+const COST_KEY = 'tidepool-autosize-v2';   // v1 held one timing, blind to reach
 let calibrating = false;      // the loop skips drawing the throwaway colony
 let autoSizeSource = null;    // 'probe' | 'cache' | 'fallback'
-function readAutoSizeCache(){
-  try { return JSON.parse(localStorage.getItem(AUTOSIZE_KEY)) || {}; } catch { return {}; }
+let probeMs = 0;              // how long the last probe took
+let costs = {};               // { cpu?, webgpu? }, measured on this device
+try {
+  costs = readCosts(localStorage.getItem(COST_KEY));
+  localStorage.removeItem('tidepool-autosize-v1');
+} catch {}
+function saveCost(name, measured){
+  costs[name] = measured;
+  try { localStorage.setItem(COST_KEY, JSON.stringify({ ...readCosts(localStorage.getItem(COST_KEY)), [name]: measured })); } catch {}
 }
-function writeAutoSizeCache(name, measurement){
-  try {
-    const cache = readAutoSizeCache();
-    cache[name] = measurement;
-    localStorage.setItem(AUTOSIZE_KEY, JSON.stringify(cache));
-  } catch {}
+const cost = () => costs[engine.name] || DEFAULT_COST[engine.name];
+const dims = () => ({ population: state.population, spaceSize: state.spaceSize, reach: state.reach });
+
+// The limits the sliders get. Settings are only judged where they come in
+// (panel, history, link, engine switch), so if they're over the caps anyway
+// (the test hook sets state directly) the limits stretch to include them:
+// Tweakpane would otherwise rewrite the value on its next refresh.
+function caps(){
+  const c = capsFor(engine.name, cost(), dims());
+  return {
+    populationMax: Math.max(c.populationMax, state.population),
+    reachMax: Math.max(c.reachMax, state.reach),
+    spaceMin: Math.min(c.spaceMin, state.spaceSize)
+  };
 }
+function refreshCaps(){
+  if (!calibrating) ui.setCaps(caps());   // the probe's reach isn't the user's
+}
+
 // While `calibrating`, the loop neither steps nor draws, so the timing is the
-// probe's own and the user's Pause setting is never touched.
+// probe's own and the user's Pause setting is never touched. Affinities are
+// zeroed for the probe: a colony's own random rules change its step time, and
+// that would be cached as if it were the device.
+let reachBeforeProbe = 0;
+const userReach = () => calibrating && PROBE[engine.name].reach.includes(state.reach) ? reachBeforeProbe : state.reach;
 async function probe(name){
-  const eng = engine;
-  // A device loss or engine switch mid-probe would time the wrong engine.
-  const stillOurs = () => { if (engine !== eng) throw new Error('engine changed during probe'); };
-  const { n, steps } = PROBE[name];
+  const eng = engine, started = performance.now();
+  const { n, steps, reach } = PROBE[name];
+  const { near, far } = rules;
+  const noNear = new Float32Array(near.length), noFar = new Float32Array(far.length);
+  reachBeforeProbe = state.reach;
   calibrating = true;
   try {
+    rules.near = noNear; rules.far = noFar;
     world.w = world.h = probeSpace(name);
-    eng.setGrid();
     loadColony(seedColony(n));
-    for (let i=0;i<3;i++) eng.step();
-    await eng.flush();
-    stillOurs();
-    const t0 = performance.now();
-    for (let i=0;i<steps;i++) eng.step();
-    await eng.flush();
-    stillOurs();
-    return { probeN: n, msPerStep: (performance.now() - t0) / steps };
+    const seq = loadSeq;
+    const probes = [];
+    for (const r of reach){
+      state.reach = r;
+      // A device loss, engine switch, new colony or moved slider mid-probe
+      // would time something else.
+      const stillOurs = () => {
+        if (engine !== eng || loadSeq !== seq || state.reach !== r) throw new Error('interrupted during probe');
+      };
+      eng.setGrid();
+      for (let i=0;i<3;i++) eng.step();
+      await eng.flush();
+      stillOurs();
+      // At least 25 ms, so a browser with a 1 ms clock still measures well.
+      const t0 = performance.now();
+      let ms = 0, done = 0;
+      do {
+        for (let i=0;i<steps;i++) eng.step();
+        await eng.flush();
+        stillOurs();
+        ms = performance.now() - t0;
+        done += steps;
+      } while (ms < 25 && done < steps * 10);
+      probes.push({ reach: r, msPerStep: ms / done });
+    }
+    return solveCost(name, probes);
   } finally {
+    // Put back only what's still the probe's own.
+    if (rules.near === noNear) rules.near = near;
+    if (rules.far === noFar) rules.far = far;
+    if (reach.includes(state.reach)) state.reach = reachBeforeProbe;
     calibrating = false;
+    probeMs = performance.now() - started;
   }
+}
+async function measure(name){
+  const measured = await probe(name);
+  if (!usableCost(measured)) throw new Error('unusable measurement');
+  saveCost(name, measured);
+}
+// One probe at a time: auto-size and an engine switch can overlap.
+let busy = null;
+function exclusive(fn){
+  const run = busy ? busy.then(fn, fn) : fn();
+  const mine = run.finally(() => { if (busy === mine) busy = null; });
+  mine.catch(() => {});
+  return busy = mine;
 }
 // Single-flight: a second call (e.g. a double-clicked Fit button) joins the
 // run already in progress instead of starting an overlapping probe.
 let autoSizing = null;
 function autoSize(opts){
-  if (!autoSizing) autoSizing = runAutoSize(opts).finally(() => { autoSizing = null; });
+  if (!autoSizing) autoSizing = exclusive(() => runAutoSize(opts)).finally(() => { autoSizing = null; });
   return autoSizing;
 }
 async function runAutoSize({ force = false } = {}){
   const name = engine.name;
-  let source = 'cache';
-  let measurement = force ? null : readAutoSizeCache()[name];
-  if (!measurement){
-    try {
-      measurement = await probe(name);
-      writeAutoSizeCache(name, measurement);
-      source = 'probe';
-    } catch { measurement = null; }
+  let source = 'cache', ok = true;
+  if (force || !costs[name]){
+    try { await measure(name); source = 'probe'; } catch { ok = false; }
   }
   // If the engine changed meanwhile (device lost, user switched), the size
   // was meant for another engine: fall back rather than overload this one.
-  if (engine.name !== name) measurement = null;
-  let size = measurement && chooseSize({
-    engine: name, probeN: measurement.probeN, msPerStep: measurement.msPerStep,
-    viewMinCss: Math.min(view.w, view.h)
+  let size = ok && engine.name === name && chooseSize({
+    engine: name, cost: costs[name], reach: state.reach, viewMinCss: Math.min(view.w, view.h)
   });
   if (!size){ size = FALLBACK; source = 'fallback'; }
-  state.population = size.population;
-  state.spaceSize = size.spaceSize;
+  Object.assign(state, fitToCaps(engine.name, cost(), { ...size, reach: state.reach }));
   applyDynamics();
   loadColony(seedColony(state.population));
   ui.refreshDynamics();
   autoSizeSource = source;
+}
+// After a switch made by the user or forced by a lost device: measure the
+// engine if this device hasn't yet, then bring the colony within its caps.
+function settleEngine(){
+  return exclusive(async () => {
+    const name = engine.name;
+    const probed = !costs[name];
+    if (probed) await measure(name).catch(() => {});
+    if (engine.name !== name) return;   // a later switch settles itself
+    const before = dims(), fitted = fitToCaps(name, cost(), before);
+    const changed = Object.keys(fitted).some((k) => fitted[k] !== before[k]);
+    Object.assign(state, fitted);
+    if (probed || changed){
+      applyDynamics();
+      loadColony(seedColony(state.population));
+    }
+    refreshCaps();
+    if (changed) ui.refreshRecipe();
+  });
 }
 
 // --- colony history (js/history.js) ---
@@ -201,7 +278,7 @@ function captureRecipe(){
     near: Float32Array.from(rules.near), far: Float32Array.from(rules.far),
     mass: Float32Array.from(rules.mass), weight: Float32Array.from(rules.weight),
     population: state.population, spaceSize: state.spaceSize,
-    reach: state.reach, momentum: state.momentum
+    reach: userReach(), momentum: state.momentum
   };
 }
 // The parts of a colony the user can change after creating it (Physiology
@@ -214,7 +291,7 @@ function withLatestTweaks(entry){
     ...entry,
     mass: Float32Array.from(rules.mass), weight: Float32Array.from(rules.weight),
     population: state.population, spaceSize: state.spaceSize,
-    reach: state.reach, momentum: state.momentum
+    reach: userReach(), momentum: state.momentum
   };
 }
 function showSpecimen(){
@@ -245,10 +322,8 @@ function applyRecipe(r){
   rules.far = Float32Array.from(r.far);
   rules.mass = Float32Array.from(r.mass);
   rules.weight = Float32Array.from(r.weight);
-  state.population = r.population;
-  if (engine.name === 'cpu') state.population = Math.min(state.population, CPU_MAX_POP);
-  state.spaceSize = r.spaceSize;
-  state.reach = r.reach;
+  // Within this device's caps: the entry may come from a faster engine.
+  Object.assign(state, fitToCaps(engine.name, cost(), r));
   state.momentum = r.momentum;
   applyDynamics();
   loadColony(seedColony(state.population));
@@ -276,13 +351,13 @@ function loadSharedFromHash({ atStartup = false } = {}){
   const shared = m && decodeRecipe(m[1]);
   if (!shared) return false;
   const density = shared.population / (shared.spaceSize * shared.spaceSize);
-  const maxPop = engine.name === 'cpu' ? CPU_MAX_POP : GPU_MAX_POP;
+  const maxPop = MAX_POP[engine.name];
   const target = Math.min(state.population, maxPop);
   const spaceSize = clamp(Math.round(Math.sqrt(target / density) / 200) * 200, 600, 20000);
   // Then fit the population to the rounded tank: rounding a small tank to
   // 200 units alone moves the density by up to ~8%.
   const population = clamp(Math.round(density * spaceSize * spaceSize / 100) * 100, 200, maxPop);
-  const recipe = { ...shared, population, spaceSize };
+  const recipe = { ...shared, ...fitToCaps(engine.name, cost(), { population, spaceSize, reach: shared.reach }) };
   const current = history.currentIndex();
   if (atStartup && history.entries().length === 1){
     history.update(0, recipe);          // replaces the random first colony
@@ -330,6 +405,7 @@ function newColony(){
   ui.refreshPhysiology();
   history.record(captureRecipe());
   refreshHistoryUI();
+  refreshCaps();
 }
 
 // The read is async: drop the result if another colony was loaded or the
@@ -347,14 +423,23 @@ const input = attachInput(layer);
 const ui = buildUI({
   async onEngine(name){
     // A failed switch leaves the active engine in place; make the panel say so.
-    if (!(await setEngine(name))) ui.setEngine(engine.name);
+    // ui.setEngine refreshes the select, which lands back here with the engine
+    // already switched: only a real change is settled.
+    const from = engine;
+    if (await setEngine(name)){ if (engine !== from) await settleEngine(); }
+    else { ui.setEngine(engine.name); refreshCaps(); }
   },
   onNewColony: newColony,
   onScatter: scatter,
-  onPopulation(){ loadColony(seedColony(state.population)); },
+  onPopulation(){ loadColony(seedColony(state.population)); refreshCaps(); },
   onRatio(){ loadColony(seedColony(state.population)); },
   // fit=false (reach only): regrid without touching world or camera.
-  onDynamics(fit = true){ if (fit) applyDynamics(); else engine.setGrid(); },
+  onDynamics(fit = true){ if (fit) applyDynamics(); else { engine.setGrid(); refreshCaps(); } },
+  // New space and reach, within the caps for a population that stays put.
+  onDynamicsRandomize(){
+    Object.assign(state, fitDynamics(engine.name, cost(), dims()));
+    applyDynamics();
+  },
   onPhysioRandomize(){
     initMass(state.groupCount);
     initWeights(state.groupCount);
@@ -413,7 +498,9 @@ window.__sim = {
   stepN(n){ for (let i=0;i<n;i++) engine.step(); },
   particles(){ return engine.readParticles(); },
   grid(){ return engine.grid(); },  // WebGPU only
-  autoSize,
+  autoSize, caps, cost,
+  get measuring(){ return !!busy; },
+  get probeMs(){ return probeMs; },
   history: { entries: () => history.entries(), currentIndex: () => history.currentIndex() },
   get autoSizeSource(){ return autoSizeSource; }
 };

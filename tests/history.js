@@ -71,7 +71,8 @@ async page => {
     && JSON.stringify(appended.labels.slice(0, 3)) === JSON.stringify(before.labels.slice(0, 3))
     && appended.specimens[3] === Math.max(...before.specimens) + 1;
 
-  // Restoring a big colony on CPU clamps to 50,000.
+  // Restoring a big colony on CPU fits it to this device's CPU caps (50,000
+  // at most), keeping its density.
   await page.evaluate(async () => {
     const s = window.__sim;
     s.state.population = 200000; s.newColony();
@@ -80,8 +81,13 @@ async page => {
   });
   await prev();
   const clamped = await snap();
-  checks.cpuClamp = clamped.population === 50000
-    && await page.evaluate(async () => (await window.__sim.particles()).n === 50000);
+  checks.cpuClamp = clamped.population <= 50000 && await page.evaluate(async () => {
+    const s = window.__sim, e = s.history.entries();
+    const was = e[e.length - 2], d = was.population / was.spaceSize ** 2;
+    const now = s.state.population / s.state.spaceSize ** 2;
+    return (await s.particles()).n === s.state.population && Math.abs(now - d) / d < 0.04
+      && s.state.population <= s.caps().populationMax;
+  });
 
   // A real mouse drag of the Group slider makes one new colony on release,
   // and leaves the running colony alone mid-drag.

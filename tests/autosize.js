@@ -2,10 +2,10 @@ async page => {
   // Startup auto-size: a fresh visit probes the device and picks a colony at
   // the target density; later visits reuse the cached measurement (with the
   // screen cap recomputed for the current viewport); "Fit to device" probes
-  // again; an unusable measurement falls back to 50,000 in 4,000.
+  // again; an unusable cached measurement is measured again.
   //   playwright-cli run-code --filename=tests/autosize.js
   const url = 'http://localhost:8934/index.html';
-  const KEY = 'tidepool-autosize-v1';
+  const KEY = 'tidepool-autosize-v2';
   const DENSITY = 0.003125;
 
   const load = async () => {
@@ -27,6 +27,7 @@ async page => {
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(url);
+  await page.evaluate(() => window.__sim.ready);   // or its startup probe would fill the cache again
   await page.evaluate((k) => { try { localStorage.removeItem(k); } catch {} }, KEY);
 
   const fresh = await load();
@@ -42,9 +43,9 @@ async page => {
   await page.setViewportSize({ width: 393, height: 659 });
   const phone = await load();
 
-  // Unusable measurement in the cache: fall back.
+  // Unusable measurement in the cache: measure again.
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ webgpu: { probeN: 100000, msPerStep: 0 } })), KEY);
+  await page.evaluate((k) => localStorage.setItem(k, JSON.stringify({ webgpu: { perParticle: 1e-6, perCandidate: 0 } })), KEY);
   const broken = await load();
   await page.evaluate((k) => { try { localStorage.removeItem(k); } catch {} }, KEY);
 
@@ -60,7 +61,7 @@ async page => {
     phoneCached: phone.source === 'cache',
     phoneCapped: phone.population === 20000 || viewZoom(phone) >= 0.08 * 0.97,
     phoneLoaded: phone.n === phone.population,
-    fallback: broken.source === 'fallback' && broken.population === 50000 && broken.spaceSize === 4000 && broken.n === 50000
+    brokenReprobed: broken.source === 'probe' && broken.n === broken.population
   };
   return { pass: Object.values(checks).every(Boolean), checks, fresh, reload, fitted, phone, broken };
 }
