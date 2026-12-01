@@ -1,6 +1,6 @@
 async page => {
   // Session history of colonies: every colony is kept as a recipe, the
-  // History folder steps back and forth, tweaks made to a colony are kept,
+  // action bar steps back and forth, tweaks made to a colony are kept,
   // New colony always appends, and restoring on CPU respects its limit.
   //   playwright-cli run-code --filename=tests/history.js
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -9,12 +9,12 @@ async page => {
   await page.evaluate(() => window.__sim.ready);   // wait for startup auto-size
   if (!(await page.evaluate(() => !!window.__sim.history))) return { pass: false, why: '__sim.history missing' };
 
-  const prev = () => page.locator('button', { hasText: '◀ Previous' }).click();
-  const next = () => page.locator('button', { hasText: 'Next ▶' }).click();
+  const prev = () => page.locator('#btnPrev').click();
+  const next = () => page.locator('#btnNext').click();
   const snap = () => page.evaluate(() => {
     const s = window.__sim, h = s.history;
     const list = [...document.querySelectorAll('#controls select')].find(sel => [...sel.options].some(o => o.textContent.startsWith('No. ')));
-    const btn = (t) => [...document.querySelectorAll('#controls button')].find(b => b.textContent.includes(t));
+    const btn = (id) => document.getElementById(id);
     const bits = (a) => Array.from(new Uint32Array(Float32Array.from(a).buffer));
     return {
       index: h.currentIndex(), count: h.entries().length,
@@ -24,7 +24,7 @@ async page => {
       shown: document.getElementById('specimenNo').textContent,
       groupCount: s.state.groupCount, momentum: s.state.momentum, population: s.state.population,
       rules: { near: bits(s.rules.near), far: bits(s.rules.far), mass: bits(s.rules.mass), weight: bits(s.rules.weight) },
-      prevDisabled: btn('Previous')?.disabled, nextDisabled: btn('Next')?.disabled
+      prevDisabled: btn('btnPrev')?.disabled, nextDisabled: btn('btnNext')?.disabled
     };
   });
   const checks = {};
@@ -56,7 +56,7 @@ async page => {
   await next(); await next();
   // force: the third click lands on the now-disabled button and is ignored,
   // as a real user's would be (an unforced click would wait for it to enable).
-  const prevBtn = page.locator('button', { hasText: '◀ Previous' });
+  const prevBtn = page.locator('#btnPrev');
   await Promise.all([1, 2, 3].map(() => prevBtn.click({ force: true })));
   await page.waitForTimeout(300);
   const rapid = await snap();
@@ -85,7 +85,8 @@ async page => {
 
   // A real mouse drag of the Group slider makes one new colony on release,
   // and leaves the running colony alone mid-drag.
-  const groupRow = page.locator('#controls .tp-lblv', { has: page.locator('.tp-lblv_l', { hasText: /^Group$/ }) });
+  await page.evaluate(() => { if (!document.body.classList.contains('settings-open')) document.getElementById('btnSettings').click(); });
+  const groupRow = page.locator('#controls .tp-lblv', { has: page.locator('.tp-lblv_l', { hasText: /^Groups$/ }) });
   // Tweakpane's slider listens for mousedown on its track element.
   const box = await groupRow.locator('.tp-sldv_t').boundingBox();
   const beforeDrag = await page.evaluate(() => ({ n: window.__sim.history.entries().length, g: window.__sim.state.groupCount }));
