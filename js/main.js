@@ -199,19 +199,26 @@ function captureRecipe(){
   return {
     specimenNo: state.specimenNo, ruleMode: state.ruleMode, groupCount: state.groupCount,
     near: Float32Array.from(rules.near), far: Float32Array.from(rules.far),
+    ...withOriginals(rules),
     mass: Float32Array.from(rules.mass), weight: Float32Array.from(rules.weight),
     population: state.population, spaceSize: state.spaceSize,
     reach: state.reach, momentum: state.momentum
   };
 }
-// The parts of a colony the user can change after creating it (Physiology
-// and Dynamics sliders). Its identity (regime, group count, affinity
-// matrices) is fixed at creation and never re-captured: the Group and Regime
-// controls write the *next* colony's values into state before asking for it,
-// so re-capturing those on leave would mismatch them with the old matrices.
+// The affinities a colony started with, kept with its entry (in memory only,
+// not in share links) so edits can be undone.
+function withOriginals({ near, far }){
+  return { origNear: Float32Array.from(near), origFar: Float32Array.from(far) };
+}
+// The parts of a colony the user can change after creating it (affinities,
+// and the Species and Dynamics sliders). Its regime and group count are never
+// re-captured: the Group and Regime controls write the *next* colony's values
+// into state before asking for it. `rules` still holds the current colony's
+// arrays at that point, so capturing those is safe.
 function withLatestTweaks(entry){
   return {
     ...entry,
+    near: Float32Array.from(rules.near), far: Float32Array.from(rules.far),
     mass: Float32Array.from(rules.mass), weight: Float32Array.from(rules.weight),
     population: state.population, spaceSize: state.spaceSize,
     reach: state.reach, momentum: state.momentum
@@ -267,6 +274,22 @@ function goToEntry(index){
   applyRecipe(history.select(index));
 }
 
+// --- affinity edits ---
+// Both engines read rules.near/far on every step, so edits need no reseed.
+function currentEntry(){ return history.entries()[history.currentIndex()]; }
+function affinitiesEdited(){
+  const e = currentEntry();
+  const differs = (a, b) => a.length !== b.length || a.some((v, i) => v !== b[i]);
+  return !!e && (differs(rules.near, e.origNear) || differs(rules.far, e.origFar));
+}
+function resetAffinities(){
+  const e = currentEntry();
+  if (!e) return;
+  rules.near = Float32Array.from(e.origNear);
+  rules.far = Float32Array.from(e.origFar);
+  ui.refreshMatrix();
+}
+
 // --- share links (js/share.js) ---
 // Opening a link keeps this device's (auto-sized) population and sizes the
 // tank so the density matches the sharer's colony: rules come from the link,
@@ -282,7 +305,8 @@ function loadSharedFromHash({ atStartup = false } = {}){
   // Then fit the population to the rounded tank: rounding a small tank to
   // 200 units alone moves the density by up to ~8%.
   const population = clamp(Math.round(density * spaceSize * spaceSize / 100) * 100, 200, maxPop);
-  const recipe = { ...shared, population, spaceSize };
+  // The link's own affinities are what Reset goes back to.
+  const recipe = { ...shared, ...withOriginals(shared), population, spaceSize };
   const current = history.currentIndex();
   if (atStartup && history.entries().length === 1){
     history.update(0, recipe);          // replaces the random first colony
@@ -302,7 +326,7 @@ function loadSharedFromHash({ atStartup = false } = {}){
 // Share the current colony (identity plus its latest tweaks). Phones get the
 // system share sheet; elsewhere the link is copied.
 async function shareColony(){
-  const entry = history.entries()[history.currentIndex()];
+  const entry = currentEntry();
   const url = location.origin + location.pathname + '#c=' + encodeRecipe(withLatestTweaks(entry));
   if (navigator.share){
     try { await navigator.share({ title: 'Tidepool', url }); } catch {}   // cancelled is fine
@@ -413,7 +437,9 @@ window.__sim = {
   stepN(n){ for (let i=0;i<n;i++) engine.step(); },
   particles(){ return engine.readParticles(); },
   grid(){ return engine.grid(); },  // WebGPU only
-  autoSize,
+  autoSize, affinitiesEdited, resetAffinities,
+  goTo: goToEntry, share: shareColony,
+  reseed(){ loadColony(seedColony(state.population)); },
   history: { entries: () => history.entries(), currentIndex: () => history.currentIndex() },
   get autoSizeSource(){ return autoSizeSource; }
 };
