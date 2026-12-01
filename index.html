@@ -214,8 +214,31 @@
 
   .matrix{ padding: 4px 8px 2px; }
   .bands{ display: flex; gap: 20px; }
-  .grid{ display:grid; gap: 3px; }
-  .cell{ width: 16px; height: 16px; border-radius: 2px; }
+  .grid{ display:grid; gap: 3px; --cell: 16px; justify-items: center; align-items: center; }
+  .cell{ width: var(--cell); height: var(--cell); padding: 0; border: 0; border-radius: 2px; cursor: pointer; }
+  .cell:hover, .cell:focus-visible, .cell.editing{ outline: 2px solid var(--ink); outline-offset: 0; }
+  .reset-aff{
+    display: block; width: 100%; margin-top: 8px; padding: 4px 8px;
+    background: var(--surface-2); color: var(--ink);
+    border: 0; border-radius: 2px; cursor: pointer;
+    font: 600 11px 'IBM Plex Sans', sans-serif;
+  }
+  .reset-aff:hover{ background: color-mix(in srgb, var(--accent) 25%, var(--surface-2)); }
+  .reset-aff:disabled{ opacity: 0.4; cursor: default; background: var(--surface-2); }
+  #affinityTip, #affinityPopover{
+    position: absolute; z-index: 5;
+    background: var(--surface); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px;
+    box-shadow: 0 6px 18px var(--shadow);
+    font-size: 12px;
+  }
+  #affinityTip{ padding: 5px 9px; pointer-events: none; white-space: nowrap; }
+  #affinityPopover{ width: 260px; padding: 10px 12px; }
+  #affinityPopover[hidden], #affinityTip[hidden]{ display: none; }
+  .aff-head{ display: flex; justify-content: space-between; gap: 10px; }
+  .aff-head output{ font-family: 'IBM Plex Mono', monospace; color: var(--accent); }
+  #affinityPopover input{ width: 100%; margin: 10px 0 2px; accent-color: var(--accent); touch-action: none; }
+  .aff-ends{ display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ink-dim); }
   .dot{ width:9px; height:9px; border-radius:50%; display:inline-block; }
   .mrow{ display:flex; align-items:center; gap: 4px; }
   .mrow + .mrow{ margin-top: 3px; }
@@ -317,6 +340,7 @@
               <span><i class="swatch" style="background:var(--attract)"></i>attracts</span>
               <span><i class="swatch" style="background:var(--repel)"></i>repels</span>
             </div>
+            <button class="reset-aff" id="btnResetAffinities" type="button" disabled>Reset affinities</button>
           </div>
         </div>
       </section>

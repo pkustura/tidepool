@@ -350,9 +350,9 @@ function newColony(){
   initWeights(state.groupCount);
   loadColony(seedColony(state.population));
   state.generation = 0;
-  ui.refreshMatrix();
-  ui.refreshPhysiology();
   history.record(captureRecipe());
+  ui.refreshMatrix();       // after record: Reset compares with this entry
+  ui.refreshPhysiology();
   refreshHistoryUI();
 }
 
@@ -389,7 +389,8 @@ const ui = buildUI({
   onStir: () => input.refreshCursor(),
   onHistorySelect: goToEntry,
   onHistoryStep: (delta) => goToEntry(history.currentIndex() + delta),
-  onShare: shareColony
+  onShare: shareColony,
+  affinitiesEdited, onResetAffinities: resetAffinities
 });
 
 let stepAcc = 0;

@@ -1,55 +1,10 @@
 import { Pane } from 'https://cdn.jsdelivr.net/npm/tweakpane@4.0.5/dist/tweakpane.min.js';
 import { TARGET_DENSITY } from './calibrate.js';
+import { createAffinities } from './affinities.js';
 import {
   state, rules, PALETTE, CPU_MAX_POP, GPU_MAX_POP, RULE_MODES, RULE_MODE_KEYS,
   MASS_MIN, MASS_MAX, WEIGHT_MIN, WEIGHT_MAX, rnd
 } from './sim.js';
-
-function renderRuleGrid(container, ruleArr, count, bandName){
-  container.innerHTML = '';
-  container.style.gridTemplateColumns = `9px repeat(${count}, 16px)`;
-  container.className = 'grid';
-
-  const headRow = document.createElement('div');
-  headRow.style.display = 'contents';
-  const blank = document.createElement('div');
-  headRow.appendChild(blank);
-  for (let c=0;c<count;c++){
-    const hd = document.createElement('div');
-    hd.style.display='flex'; hd.style.justifyContent='center'; hd.style.alignItems='flex-end';
-    const dot = document.createElement('span'); dot.className='dot';
-    dot.style.background = PALETTE[c].hex;
-    hd.appendChild(dot);
-    headRow.appendChild(hd);
-  }
-  container.appendChild(headRow);
-
-  for (let r=0;r<count;r++){
-    const rowWrap = document.createElement('div');
-    rowWrap.style.display = 'contents';
-    const rlabel = document.createElement('span'); rlabel.className='dot';
-    rlabel.style.background = PALETTE[r].hex;
-    rlabel.style.alignSelf = 'center';
-    rowWrap.appendChild(rlabel);
-    for (let c2=0;c2<count;c2++){
-      const val = ruleArr[r*count+c2];
-      const cell = document.createElement('div');
-      cell.className = 'cell';
-      const mag = Math.min(1, Math.abs(val));
-      const base = val >= 0 ? 'var(--attract)' : 'var(--repel)';
-      cell.style.background = `color-mix(in srgb, ${base} ${Math.round(mag*85+8)}%, var(--surface-2))`;
-      cell.title = `${bandName}: ${PALETTE[r].name} ← ${PALETTE[c2].name}: ${val>=0?'+':''}${val.toFixed(2)}`;
-      rowWrap.appendChild(cell);
-    }
-    container.appendChild(rowWrap);
-  }
-}
-
-function renderMatrix(){
-  const count = state.groupCount;
-  renderRuleGrid(document.getElementById('matrixNear'), rules.near, count, 'Near');
-  renderRuleGrid(document.getElementById('matrixFar'), rules.far, count, 'Far');
-}
 
 const SETTINGS_KEY = 'tidepool-settings-open';
 
@@ -88,6 +43,7 @@ function buildActionBar(handlers){
   const btnSettings = byId('btnSettings');
   function setSettingsOpen(open){
     document.body.classList.toggle('settings-open', open);
+    handlers.onSettingsToggle();
     btnSettings.setAttribute('aria-expanded', String(open));
     try { localStorage.setItem(SETTINGS_KEY, open ? '1' : '0'); } catch {}
   }
@@ -124,7 +80,13 @@ export function buildUI(handlers){
     try { localStorage.setItem(TAG_KEY, collapsed ? '1' : '0'); } catch {}
   });
 
-  const { setSettingsOpen } = buildActionBar(handlers);
+  const byId = (id) => document.getElementById(id);
+  const affinities = createAffinities({
+    nearEl: byId('matrixNear'), farEl: byId('matrixFar'), stageEl: document.querySelector('.stage'),
+    resetBtn: byId('btnResetAffinities'),
+    isEdited: handlers.affinitiesEdited, onReset: handlers.onResetAffinities
+  });
+  const { setSettingsOpen } = buildActionBar({ ...handlers, onSettingsToggle: affinities.close });
 
   // One untitled pane per section. Never refresh speciesPane: that re-reads
   // the Mass/Ratio proxies, whose stale copies would overwrite live rules.
@@ -298,5 +260,5 @@ export function buildUI(handlers){
     engineNote.style.display = available ? 'none' : 'block';
   }
 
-  return { refreshMatrix: renderMatrix, refreshPhysiology: refreshPhysiologyUI, refreshDynamics, refreshRecipe, setHistory, flashShare, setReadout, setEngine, setEngineAvailability, setSettingsOpen };
+  return { refreshMatrix: affinities.render, refreshPhysiology: refreshPhysiologyUI, refreshDynamics, refreshRecipe, setHistory, flashShare, setReadout, setEngine, setEngineAvailability, setSettingsOpen };
 }
