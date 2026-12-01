@@ -70,6 +70,26 @@ async page => {
   checks.escapeReturnsFocus = !(await pop()).visible && await page.evaluate(() => {
     const a = document.activeElement; return a.dataset.band === 'far' && a.dataset.index === '0';
   });
+  // Escape works wherever focus is, and tabbing away closes it.
+  await page.click(cell('near', 1));
+  await page.click('#affinityPopover .aff-what');
+  checks.staysOnOwnText = (await pop()).visible;
+  await page.keyboard.press('Escape');
+  checks.escapeAnywhere = !(await pop()).visible;
+  await page.click(cell('near', 1));
+  await page.keyboard.press('Shift+Tab');
+  checks.focusOutCloses = !(await pop()).visible;
+  // The tooltip never outlives the settings it describes.
+  await page.click(cell('near', 1));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('h');
+  checks.tipGoesWithSettings = await tip() === null;
+  await page.keyboard.press('h');
+  await page.hover(cell('near', 2));
+  await page.keyboard.press('h');
+  checks.hoverTipGoesWithSettings = await tip() === null;
+  await page.mouse.move(640, 300);
+  await page.keyboard.press('h');
   await page.click(cell('near', 1)); await page.click(cell('near', 1));
   checks.sameCellCloses = !(await pop()).visible;
   await page.click(cell('near', 1)); await page.mouse.click(640, 300);
@@ -83,6 +103,12 @@ async page => {
   // New colony, history and hiding settings close it without writing.
   await page.evaluate(() => window.__sim.newColony());
   const fresh = await rules();
+  // A late event from the closed slider must not write into the new colony.
+  await page.evaluate(() => {
+    const i = document.querySelector('#affinityPopover input');
+    i.value = '0.77'; i.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  checks.lateInputIgnored = changed(fresh.near, (await rules()).near) === '' && changed(fresh.far, (await rules()).far) === '';
   checks.closesOnNew = !(await pop()).visible && await page.evaluate(() => window.__sim.affinitiesEdited() === false);
   await page.click(cell('near', 1));
   await page.evaluate(() => document.getElementById('btnPrev').click());
@@ -102,7 +128,7 @@ async page => {
   for (const [width, height] of [[1280, 800], [900, 560]]){
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(150);
-    for (const band of ['near', 'far']) for (const i of [0, 5, 17, 30, 35]){
+    for (const band of ['near', 'far']) for (let i = 0; i < 36; i++){
       await page.click(cell(band, i));
       const p = await pop();
       if (!p.visible || !p.inside) checks.insideViewport = false;

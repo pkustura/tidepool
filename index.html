@@ -134,18 +134,19 @@
   #controls{ display: none; }
   body.settings-open #controls{ display: block; }
   .side{
-    position: absolute; bottom: 88px;
+    position: absolute;
     width: 300px;
     display: flex; flex-direction: column; gap: 10px;
     overflow-y: auto; overflow-x: hidden;
     scrollbar-width: thin; scrollbar-color: var(--accent) transparent;
     touch-action: pan-y;
-    /* Clicks between and below the sections reach the pool. */
-    pointer-events: none;
+    /* Only as tall as its sections, so the pool below a short side stays
+       reachable; never past the action bar. */
+    max-height: calc(100% - var(--top) - 88px);
+    top: var(--top);
   }
-  .side > *{ pointer-events: auto; }
-  .side-left{ left: 20px; top: 160px; }
-  .side-right{ right: 20px; top: 20px; }
+  .side-left{ left: 20px; --top: 160px; }
+  .side-right{ right: 20px; --top: 20px; }
   .side::-webkit-scrollbar{ width: 6px; }
   .side::-webkit-scrollbar-track{ background: transparent; }
   .side::-webkit-scrollbar-thumb{ background: var(--accent); border-radius: 3px; }

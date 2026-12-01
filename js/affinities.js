@@ -80,7 +80,6 @@ export function createAffinities({ nearEl, farEl, stageEl, resetBtn, isEdited, o
 
   function open(cell){
     close();
-    hideTip();
     anchor = cell;
     cell.classList.add('editing');
     what.textContent = describe(cell);
@@ -93,6 +92,7 @@ export function createAffinities({ nearEl, farEl, stageEl, resetBtn, isEdited, o
     slider.focus({ preventScroll: true });
   }
   function close({ refocus = false } = {}){
+    hideTip();
     if (!anchor) return;
     const cell = anchor;
     anchor = null;
@@ -108,10 +108,14 @@ export function createAffinities({ nearEl, farEl, stageEl, resetBtn, isEdited, o
     syncSlider();
     syncReset();
   });
-  pop.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    e.stopPropagation();
-    close({ refocus: true });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && anchor) close({ refocus: true });
+  });
+  // Tabbing out of the slider closes it. Clicking its own text focuses
+  // nothing (no relatedTarget), which doesn't.
+  pop.addEventListener('focusout', (e) => {
+    const to = e.relatedTarget;
+    if (to && !pop.contains(to) && !to.closest('button.cell')) close();
   });
   window.addEventListener('pointerdown', (e) => {
     if (!anchor || !(e.target instanceof Element)) return;
@@ -166,7 +170,6 @@ export function createAffinities({ nearEl, farEl, stageEl, resetBtn, isEdited, o
   // Rebuilds both grids, so whatever was being edited is gone.
   function render(){
     close();
-    hideTip();
     renderGrid(nearEl, 'near');
     renderGrid(farEl, 'far');
     syncReset();

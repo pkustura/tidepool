@@ -57,7 +57,7 @@ function buildActionBar(handlers){
   const toggle = () => setSettingsOpen(!document.body.classList.contains('settings-open'));
   btnSettings.addEventListener('click', toggle);
   window.addEventListener('keydown', (e) => {
-    if (e.key.toLowerCase() !== 'h' || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+    if (e.key.toLowerCase() !== 'h' || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat) return;
     if (e.target instanceof Element && e.target.closest('input, select, textarea')) return;
     toggle();
   });

@@ -52,12 +52,10 @@ async page => {
   const inField = (await read()).open;
   await page.keyboard.press('Escape');
   await page.evaluate(() => document.activeElement.blur());
-  await page.evaluate(() => {
-    for (const mod of ['metaKey', 'ctrlKey', 'altKey']){
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'h', [mod]: true, bubbles: true }));
-    }
-  });
-  const withModifier = (await read()).open;
+  const withModifier = await page.evaluate(() => ['metaKey', 'ctrlKey', 'altKey', 'shiftKey'].every((mod) => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: mod === 'shiftKey' ? 'H' : 'h', [mod]: true, bubbles: true }));
+    return document.body.classList.contains('settings-open');
+  }));
   checks.hIgnoredInField = inSelect && inField && withModifier;
 
   checks.order = await page.evaluate(() => {
@@ -87,6 +85,32 @@ async page => {
     }));
   }
   checks.noOverlap = layouts.every(l => l.ok);
+
+  // A side scrolls from anywhere on it, gaps and scrollbar edge included,
+  // while the empty space below a short side still belongs to the pool.
+  await page.setViewportSize({ width: 1280, height: 600 });
+  await page.waitForTimeout(150);
+  const spots = await page.evaluate(() => {
+    const side = document.querySelector('.side-left'), r = side.getBoundingClientRect();
+    side.scrollTop = 0;
+    const a = side.children[0].getBoundingClientRect();
+    const at = (x, y) => document.elementFromPoint(x, y);
+    const gap = { x: r.left + 100, y: a.bottom + 5 };
+    return { gap, scrolls: side.scrollHeight > side.clientHeight, gapIsSide: side.contains(at(gap.x, gap.y)) };
+  });
+  const cam = await camera();
+  await page.mouse.move(spots.gap.x, spots.gap.y);
+  await page.mouse.wheel(0, 120);
+  await page.waitForTimeout(300);
+  const scrolled = await page.evaluate(() => document.querySelector('.side-left').scrollTop);
+  checks.gapScrolls = spots.scrolls && spots.gapIsSide && scrolled > 0 && cam === await camera();
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.waitForTimeout(150);
+  checks.poolBelowSide = await page.evaluate(() => {
+    const last = document.querySelector('.side-right').lastElementChild.getBoundingClientRect();
+    return last.bottom + 40 < innerHeight - 100
+      && document.getElementById('canvasLayer').contains(document.elementFromPoint(last.left + 100, last.bottom + 40));
+  });
 
   // The bar does what it says.
   await page.setViewportSize({ width: 1280, height: 800 });
