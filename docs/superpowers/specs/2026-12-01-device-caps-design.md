@@ -40,7 +40,7 @@ The extra terms buy little, so they are left out. Fitted on one set of rules: CP
 
 **Cap policy**
 
-1. **One shared budget; each slider's limit depends on the other two. Chosen (call).** Any affordable combination is allowed: a huge sparse colony, or a small one with long reach. Trade-off: a slider's range moves while you drag another one.
+1. **One shared budget; each slider's limit depends on the other two. Chosen by Philip (2026-12-01).** Any affordable combination is allowed: a huge sparse colony, or a small one with long reach. Trade-off: a slider's range moves while you drag another one.
 2. **A fixed box per device:** one population maximum, one reach maximum and one space minimum that are affordable together. Simplest to explain, and the sliders never move. Rejected because the corner has to be cheap, so it forbids most affordable colonies. Worked example, CPU here: 23,000 particles at the target density fill the budget at reach 50, so a box with that corner (space at least 2,800) rules out 2,000 particles at reach 150 in a 600 tank (5.3 ms) and 50,000 in a 6,000 tank (5.9 ms).
 3. **Let the last slider win and push the others.** Rejected: pushing Population reseeds the colony mid-drag.
 4. **Priority order** (population first, reach pays). Rejected as unbalanced.
@@ -51,7 +51,7 @@ The extra terms buy little, so they are left out. Fitted on one set of rules: CP
 
 **Probe.** Same throwaway colony as before (100,000 on WebGPU, 20,000 on CPU, target density), timed at reach 15.5 and 60.5 with zeroed affinities. Two timings give a and b. The reaches are ones the user cannot set, so the probe can tell its own from a change made meanwhile. Each timing lasts at least 25 ms, for browsers with a 1 ms clock. Measured wall time here: 63 to 70 ms on WebGPU, 131 to 151 ms on CPU. Any interruption (device loss, engine switch, new colony, moved Reach or Space slider) discards the measurement. A slower device takes proportionally longer: the CPU probe is 11 steps or more at each reach. The CPU probe runs in one task, so the page doesn't respond until it's done (as before, but longer: two reaches instead of one).
 
-**Budget (call).** A *settled* step may take 15 ms, so about one step per 60 fps frame. With the 0.8 safety factor and a 1.5 clumping allowance, a fresh step may take 8 ms. Auto-size keeps its own 6 ms × 0.8, so there is room above the starting colony. The budget is never below the cost of the smallest auto-sized colony (10,000 CPU / 20,000 WebGPU, reach 35), so a very slow device still gets its starting colony.
+**Budget.** A *settled* step may take 15 ms, so about one step per 60 fps frame. Philip accepts busy colonies dropping below 60 fps (2026-12-01); the figures are Claude's **(call)**. With the 0.8 safety factor and a 1.5 clumping allowance, a fresh step may take 8 ms. Auto-size keeps its own 6 ms × 0.8, so there is room above the starting colony. The budget is never below the cost of the smallest auto-sized colony (10,000 CPU / 20,000 WebGPU, reach 35), so a very slow device still gets its starting colony.
 
 **Balance (call).** The three sliders share the budget with no priority: asking for more work with any one tightens the other two. Space is limited from below, since a smaller tank is denser. On this machine's GPU, 282,000 particles in 9,400 at reach 35 (the auto-sized colony) leave reach up to 150, population up to 999,000 or space down to 2,000; at 1,000,000 particles in the same tank, reach stops at 40.
 
