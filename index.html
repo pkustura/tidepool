@@ -240,8 +240,6 @@
   #affinityPopover input{ width: 100%; margin: 10px 0 2px; accent-color: var(--accent); touch-action: none; }
   .aff-ends{ display: flex; justify-content: space-between; font-size: 10.5px; color: var(--ink-dim); }
   .dot{ width:9px; height:9px; border-radius:50%; display:inline-block; }
-  .mrow{ display:flex; align-items:center; gap: 4px; }
-  .mrow + .mrow{ margin-top: 3px; }
   .bandlabel{
     font-size: 9.5px; letter-spacing:0.08em; text-transform:uppercase;
     color: var(--ink-dim); margin: 8px 0 5px;
@@ -279,9 +277,10 @@
   .action-bar #btnShare{ min-width: 68px; }
   .action-bar i{ width: 1px; margin: 8px 4px; background: var(--line); }
   .new-short{ display: none; }
+  #sectionTabs, #sheetActions{ display: none; }
   .action-bar button:focus-visible, .section-head:focus-visible{ outline: 2px solid var(--accent); outline-offset: 1px; }
 
-  @media (max-width: 620px){
+  @media (max-width: 899.98px){
     .tag{
       top: calc(12px + env(safe-area-inset-top));
       left: calc(12px + env(safe-area-inset-left));
@@ -301,6 +300,56 @@
 
     .new-long{ display: none; }
     .new-short{ display: inline; }
+    .action-bar{ bottom: calc(12px + env(safe-area-inset-bottom)); max-width: calc(100vw - 16px); }
+    .action-bar button{ min-height: 44px; min-width: 40px; padding: 0 9px; }
+    .action-bar i, .action-bar #btnPause, .action-bar #btnScatter{ display: none; }
+    .action-bar #btnShare{ min-width: 64px; }
+
+    /* Bottom sheet: one section at a time behind tabs, capped at a little
+       over half the screen so the colony stays visible above it. */
+    #controls{
+      position: absolute;
+      left: calc(12px + env(safe-area-inset-left));
+      right: calc(12px + env(safe-area-inset-right));
+      bottom: calc(78px + env(safe-area-inset-bottom));
+      max-height: 55vh;
+      max-height: 55dvh;
+      flex-direction: column;
+      overflow: hidden;
+      background: color-mix(in srgb, var(--surface) 94%, transparent);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      box-shadow: 0 6px 18px var(--shadow);
+    }
+    body.settings-open #controls{ display: flex; }
+    #sheetActions{ display: flex; gap: 6px; padding: 8px 8px 0; flex: none; }
+    #sheetActions button, #sectionTabs button{
+      flex: 1 1 auto; min-height: 44px; padding: 0 6px;
+      background: none; border: 0; color: var(--ink); cursor: pointer;
+      font: 500 13px 'IBM Plex Sans', sans-serif;
+    }
+    #sheetActions button{ flex-basis: 0; background: var(--surface-2); border-radius: 8px; }
+    #sectionTabs{ display: flex; flex: none; padding: 0 4px; border-bottom: 1px solid var(--line); }
+    #sectionTabs button{ color: var(--ink-dim); border-bottom: 2px solid transparent; }
+    #sectionTabs button[aria-selected="true"]{ color: var(--accent); border-bottom-color: var(--accent); }
+    #sectionTabs button:focus-visible, #sheetActions button:focus-visible{ outline: 2px solid var(--accent); outline-offset: -2px; }
+    .side{ display: contents; }
+    .section{
+      display: none;
+      flex: 0 1 auto; min-height: 0;
+      overflow-y: auto; overflow-x: hidden;
+      touch-action: pan-y;
+      overscroll-behavior: contain;
+      background: none; border: 0; border-radius: 0;
+      scrollbar-width: thin; scrollbar-color: var(--accent) transparent;
+    }
+    .section.active{ display: block; }
+    /* The tab names the section, so its heading and fold are dropped. */
+    .section h2{ display: none; }
+    .section.folded .section-body{ display: block; }
+    .bands{ flex-wrap: wrap; }
+    .grid{ --cell: 32px; }
+    .reset-aff{ min-height: 40px; }
   }
 </style>
 </head>
@@ -319,6 +368,17 @@
   </header>
 
   <div id="controls" aria-label="Settings">
+    <div id="sheetActions">
+      <button type="button" data-action="pause">Pause</button>
+      <button type="button" data-action="scatter">Scatter</button>
+    </div>
+    <div id="sectionTabs" role="tablist" aria-label="Settings sections">
+      <button type="button" role="tab" data-tab="colony">Colony</button>
+      <button type="button" role="tab" data-tab="affinities">Affinities</button>
+      <button type="button" role="tab" data-tab="species">Species</button>
+      <button type="button" role="tab" data-tab="motion">Motion</button>
+      <button type="button" role="tab" data-tab="view">View</button>
+    </div>
     <div class="side side-left">
       <section class="section" data-section="colony">
         <h2><button class="section-head" type="button" aria-expanded="true">Colony</button></h2>

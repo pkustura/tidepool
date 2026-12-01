@@ -6,6 +6,10 @@ import {
   MASS_MIN, MASS_MAX, WEIGHT_MIN, WEIGHT_MAX, rnd
 } from './sim.js';
 
+// Below this width the settings are a tabbed bottom sheet. Same breakpoint as
+// the CSS media query.
+const narrow = window.matchMedia('(max-width: 899.98px)');
+
 const SETTINGS_KEY = 'tidepool-settings-open';
 
 // A second, quieter line under a control's name. Returns the binding.
@@ -26,10 +30,13 @@ function buildActionBar(handlers){
   byId('btnScatter').addEventListener('click', () => handlers.onScatter());
   byId('btnShare').addEventListener('click', () => handlers.onShare());
 
-  const btnPause = byId('btnPause');
-  btnPause.addEventListener('click', () => {
+  // Pause and Scatter move into the sheet on narrow windows.
+  const sheetButton = (action) => document.querySelector(`#sheetActions [data-action="${action}"]`);
+  sheetButton('scatter').addEventListener('click', () => handlers.onScatter());
+  const pauseButtons = [byId('btnPause'), sheetButton('pause')];
+  for (const btn of pauseButtons) btn.addEventListener('click', () => {
     state.paused = !state.paused;
-    btnPause.textContent = state.paused ? 'Resume' : 'Pause';
+    for (const b of pauseButtons) b.textContent = state.paused ? 'Resume' : 'Pause';
   });
 
   // Stir: when on, a drag stirs the water instead of panning.
@@ -65,7 +72,49 @@ function buildActionBar(handlers){
       head.setAttribute('aria-expanded', String(!folded));
     });
   }
+  buildTabs(handlers.onSettingsToggle);
   return { setSettingsOpen };
+}
+
+// Tabs over the sections, for the narrow sheet. The sections are ordinary
+// headed blocks on wide windows, so their tab roles come and go with it.
+function buildTabs(onChange){
+  const tabs = [...document.querySelectorAll('#sectionTabs [role="tab"]')];
+  const sectionOf = (tab) => document.querySelector(`.section[data-section="${tab.dataset.tab}"]`);
+  function select(tab){
+    for (const t of tabs){
+      t.setAttribute('aria-selected', String(t === tab));
+      t.tabIndex = t === tab ? 0 : -1;
+      sectionOf(t).classList.toggle('active', t === tab);
+    }
+    onChange();
+  }
+  function syncRoles(){
+    for (const t of tabs){
+      const section = sectionOf(t);
+      if (narrow.matches){
+        section.setAttribute('role', 'tabpanel');
+        section.setAttribute('aria-label', t.textContent);
+      } else {
+        section.removeAttribute('role');
+        section.removeAttribute('aria-label');
+      }
+    }
+    onChange();
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      const next = tabs[(i + step + tabs.length) % tabs.length];
+      select(next);
+      next.focus();
+    });
+  });
+  narrow.addEventListener('change', syncRoles);
+  select(tabs[0]);
+  syncRoles();
 }
 
 export function buildUI(handlers){
@@ -75,7 +124,7 @@ export function buildUI(handlers){
   const TAG_KEY = 'tidepool-tag-collapsed';
   try { if (localStorage.getItem(TAG_KEY) === '1') tag.classList.add('collapsed'); } catch {}
   tag.addEventListener('click', () => {
-    if (!window.matchMedia('(max-width: 620px)').matches) return;
+    if (!narrow.matches) return;
     const collapsed = tag.classList.toggle('collapsed');
     try { localStorage.setItem(TAG_KEY, collapsed ? '1' : '0'); } catch {}
   });
