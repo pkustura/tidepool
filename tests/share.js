@@ -71,7 +71,7 @@ async page => {
 
   // Share link button: copies a link for the current colony, tweaks included.
   await page.evaluate(() => { window.__sim.state.momentum = 0.9; });
-  await page.locator('button', { hasText: 'Share link' }).click();
+  await page.locator('#btnShare').click();
   await page.waitForFunction(() => window.__copied, null, { timeout: 5000 });
   const shared = await page.evaluate(async () => {
     const { decodeRecipe } = await import('/js/share.js');
@@ -79,7 +79,7 @@ async page => {
     const r = decodeRecipe(code);
     const bits = (a) => Array.from(new Uint32Array(Float32Array.from(a).buffer)).join(',');
     const s = window.__sim;
-    const label = [...document.querySelectorAll('#controls button')].find(b => b.textContent.includes('Copied'));
+    const label = document.getElementById('btnShare').textContent === 'Copied';
     return { ok: !!r && bits(r.near) === bits(s.rules.near) && bits(r.mass) === bits(s.rules.mass)
       && r.groupCount === s.state.groupCount && r.momentum === Math.fround(0.9),
       copiedLabel: !!label, link: window.__copied.slice(0, 60) };

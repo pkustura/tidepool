@@ -34,7 +34,9 @@ async page => {
   if (!fresh) return { pass: false, why: '__sim.ready missing' };
   const reload = await load();
 
-  // Fit to device: rerun the probe (the panel is open at desktop size).
+
+  await page.evaluate(() => { if (!document.body.classList.contains('settings-open')) document.getElementById('btnSettings').click(); });
+  // Fit to device: rerun the probe.
   await page.locator('button', { hasText: 'Fit to device' }).click();
   await page.waitForFunction(() => window.__sim.autoSizeSource === 'probe', null, { timeout: 20000 });
   const fitted = await snapshot();

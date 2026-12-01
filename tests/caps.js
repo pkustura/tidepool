@@ -17,7 +17,10 @@ async page => {
     await page.waitForFunction(() => window.__sim);
     await page.evaluate(() => window.__sim.ready);
     if (!(await page.evaluate(() => !!window.__sim.caps))) return false;
-    await page.evaluate(() => { window.__sim.state.paused = true; });
+    await page.evaluate(() => {
+      window.__sim.state.paused = true;
+      if (!document.body.classList.contains('settings-open')) document.getElementById('btnSettings').click();
+    });
     return true;
   };
   // Everything the checks need, with the budget worked out by the real module.
@@ -37,7 +40,7 @@ async page => {
     e.counted = true;
     e.load = (c) => { window.__loads++; orig(c); };
   });
-  const row = (label) => page.locator('#controls .tp-lblv', { has: page.locator('.tp-lblv_l', { hasText: new RegExp(`^${label}$`) }) });
+  const row = (label) => page.locator('#controls .tp-lblv', { has: page.locator('.tp-lblv_l', { hasText: new RegExp(`^${label}(How|Size|$)`) }) });
   const type = async (label, value) => {
     const input = row(label).locator('input');
     await input.fill(String(value));
@@ -99,7 +102,7 @@ async page => {
   const pre = await snap();
   const rolls = [];
   for (let i = 0; i < 10; i++){
-    await page.locator('button', { hasText: 'Randomize' }).first().click();
+    await page.locator('button', { hasText: 'Randomize motion' }).click();
     rolls.push(await snap());
   }
   checks.randomizeFits = rolls.every(fits) && rolls.every((r) => same(r.caps, r.want));
@@ -115,7 +118,7 @@ async page => {
   // Settings from code aren't judged; the panel just must not be stranded.
   const over = await snap();
   checks.overNotRewritten = over.population === 600000 && over.reach === 60;
-  await page.locator('button', { hasText: '◀ Previous' }).click();
+  await page.locator('#btnPrev').click();
   const back = detail.back = await snap();
   const density = (s) => s.population / (s.spaceSize ** 2);
   const closeTo = (a, b) => Math.abs(a - b) / b < 0.04;
@@ -141,7 +144,7 @@ async page => {
   // --- engine switch from the panel: an unmeasured engine is measured ---
   await load({ webgpu: COST.webgpu });
   const gpuBefore = await snap();
-  await page.locator('#controls select').first().selectOption({ label: 'CPU' });
+  await page.locator('.section[data-section="view"] select', { hasText: 'WebGPU' }).selectOption({ label: 'CPU' });
   await page.waitForFunction((k) => (JSON.parse(localStorage.getItem(k)) || {}).cpu, KEY, { timeout: 20000 }).catch(() => {});
   await page.waitForFunction(() => window.__sim.engine.name === 'cpu' && !window.__sim.measuring, null, { timeout: 20000 });
   const onCpu = detail.onCpu = await snap();
@@ -177,7 +180,7 @@ async page => {
   await page.evaluate(() => window.__sim.ready);
   await page.evaluate(() => sessionStorage.removeItem('interrupt'));
   detail.backAndForth = await page.evaluate(async () => {
-    const s = window.__sim, sel = document.querySelector('#controls select');
+    const s = window.__sim, sel = [...document.querySelectorAll('#controls select')].find(e => [...e.options].some(o => o.textContent === 'WebGPU'));
     const pick = (text) => {
       sel.selectedIndex = [...sel.options].findIndex((o) => o.textContent === text);
       sel.dispatchEvent(new Event('change', { bubbles: true }));

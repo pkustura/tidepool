@@ -1,8 +1,8 @@
 async page => {
   // Stir strength scales the push on both engines, the stir area is a fixed
   // size on screen (so it reaches further when zoomed out), (a lone particle near the
-  // stir point gains velocity in proportion to strength), and the panel's
-  // Stir checkbox and the phone's floating Stir button share one state.
+  // stir point gains velocity in proportion to strength), and the bar's
+  // Stir button toggles it.
   //   playwright-cli run-code --filename=tests/stir.js
   await page.goto('http://localhost:8934/index.html');
   await page.waitForFunction(() => window.__sim && window.__sim.camera);
@@ -46,20 +46,16 @@ async page => {
     return out;
   });
 
-  // Panel checkbox and floating button stay in sync (button visible on phones).
+  // The bar's Stir button drives the state, its own pressed look and the cursor.
   const sync = await page.evaluate(() => {
     const sim = window.__sim;
-    const row = [...document.querySelectorAll('#controls .tp-lblv')]
-      .find(el => el.querySelector('.tp-lblv_l')?.textContent.trim() === 'Stir');
-    const box = row && row.querySelector('input[type="checkbox"]');
     const btn = document.getElementById('stirToggle');
-    if (!box || !btn) return { found: false, box: !!box, btn: !!btn };
-    const before = sim.state.stirEnabled;
-    box.click();
-    const afterBox = { state: sim.state.stirEnabled, pressed: btn.getAttribute('aria-pressed') };
-    btn.click();
-    const afterBtn = { state: sim.state.stirEnabled, checked: box.checked };
-    return { found: true, before, afterBox, afterBtn };
+    const layer = document.getElementById('canvasLayer');
+    const read = () => ({ state: sim.state.stirEnabled, pressed: btn.getAttribute('aria-pressed'), cursor: layer.style.cursor });
+    const before = read();
+    btn.click(); const on = read();
+    btn.click(); const off = read();
+    return { before, on, off };
   });
 
   const ratio = (e) => e.s8 / e.s2;
@@ -71,9 +67,9 @@ async page => {
     defaults: defaults.strength === 4 && defaults.enabled === false,
     screenSizedCpu: speeds.cpu.zoomedOut > 0 && speeds.cpu.zoomedIn === 0,
     screenSizedGpu: speeds.webgpu.zoomedOut > 0 && speeds.webgpu.zoomedIn === 0,
-    controlsFound: sync.found,
-    boxTurnsOn: sync.found && sync.before === false && sync.afterBox.state === true && sync.afterBox.pressed === 'true',
-    buttonTurnsOff: sync.found && sync.afterBtn.state === false && sync.afterBtn.checked === false
+    startsOff: sync.before.state === false && sync.before.pressed === 'false',
+    turnsOn: sync.on.state === true && sync.on.pressed === 'true' && sync.on.cursor === 'crosshair',
+    turnsOff: sync.off.state === false && sync.off.pressed === 'false' && sync.off.cursor === 'grab'
   };
   return { pass: Object.values(checks).every(Boolean), checks, speeds, sync };
 }
