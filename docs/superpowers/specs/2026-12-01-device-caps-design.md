@@ -49,7 +49,7 @@ The extra terms buy little, so they are left out. Fitted on one set of rules: CP
 
 ## Design
 
-**Probe.** Same throwaway colony as before (100,000 on WebGPU, 20,000 on CPU, target density), timed at reach 15.5 and 60.5 with zeroed affinities. Two timings give a and b. The reaches are ones the user cannot set, so the probe can tell its own from a change made meanwhile. Each timing lasts at least 25 ms, for browsers with a 1 ms clock. Measured wall time here: 63 to 70 ms on WebGPU, 131 to 151 ms on CPU. Any interruption (device loss, engine switch, new colony, moved Reach slider) discards the measurement. A slower device takes proportionally longer: the CPU probe is 11 steps or more at each reach.
+**Probe.** Same throwaway colony as before (100,000 on WebGPU, 20,000 on CPU, target density), timed at reach 15.5 and 60.5 with zeroed affinities. Two timings give a and b. The reaches are ones the user cannot set, so the probe can tell its own from a change made meanwhile. Each timing lasts at least 25 ms, for browsers with a 1 ms clock. Measured wall time here: 63 to 70 ms on WebGPU, 131 to 151 ms on CPU. Any interruption (device loss, engine switch, new colony, moved Reach or Space slider) discards the measurement. A slower device takes proportionally longer: the CPU probe is 11 steps or more at each reach. The CPU probe runs in one task, so the page doesn't respond until it's done (as before, but longer: two reaches instead of one).
 
 **Budget (call).** A *settled* step may take 15 ms, so about one step per 60 fps frame. With the 0.8 safety factor and a 1.5 clumping allowance, a fresh step may take 8 ms. Auto-size keeps its own 6 ms × 0.8, so there is room above the starting colony. The budget is never below the cost of the smallest auto-sized colony (10,000 CPU / 20,000 WebGPU, reach 35), so a very slow device still gets its starting colony.
 
@@ -62,7 +62,7 @@ The extra terms buy little, so they are left out. Fitted on one set of rules: CP
 - **Randomize.** Population stays. Space grows if it has to, and reach is rescaled into the allowed range, so rolls spread out instead of piling up at the limit.
 - **Settings written by code** (`__sim.state` in tests and benchmarks) are not judged. The limits stretch to include them, because Tweakpane would otherwise rewrite the value on its next refresh. So `newColony`, `applyDynamics` and `setEngine` enforce nothing.
 
-**Engine switch and device loss.** Panel switches and a lost device are followed by `settleEngine`: if this device never measured that engine, probe it once, then fit the colony. Until then, and if the probe fails, the default costs apply (2.5e-4 / 3e-6 CPU, 5e-6 / 1e-7 WebGPU; several times slower than the M3 Pro) **(call, not measured on a slow device)**. Probes queue, so a switch during auto-size doesn't time two colonies at once. A switch doesn't re-run auto-size.
+**Engine switch and device loss.** Panel switches and a lost device are followed by `settleEngine`: if this device never measured that engine, probe it once, then fit the colony. Until then, and if the probe fails, the default costs apply (2.5e-4 / 1e-5 CPU, 5e-6 / 1e-7 WebGPU; about four times slower than the M3 Pro) **(call, not measured on a slow device)**. Probes queue, so a switch during auto-size doesn't time two colonies at once. A switch doesn't re-run auto-size.
 
 **Cache.** The key becomes `tidepool-autosize-v2`, holding `{ perParticle, perCandidate }` per engine. The v1 entry is deleted. Anything unreadable or out of range counts as missing and is measured again. (An unusable cached timing used to mean the 50,000 / 4,000 fallback; that now applies only when probing fails.)
 
@@ -80,7 +80,7 @@ The extra terms buy little, so they are left out. Fitted on one set of rules: CP
 ## Testing
 
 - `tests/calibrate.js`: the model, solving the probe (including noisy and unusable timings), cache parsing, auto-size, and for 720 combinations of cost and settings that each cap is the last step that fits, that fitting never grows anything, and that current settings are never outside their own caps.
-- `tests/caps.js`: typing and dragging past a limit, no reseed during drags, Randomize, history, a shared link, panel engine switch, device loss, old and invalid cache entries, and that the probe leaves reach and rules alone. Costs are planted, so results don't depend on the machine.
+- `tests/caps.js`: typing and dragging past a limit, no reseed during drags, Randomize, history, a shared link, panel engine switch (also back and forth during the probe), device loss, old and invalid cache entries, and that the probe leaves reach and rules alone. Costs are planted, so results don't depend on the machine.
 - `tests/autosize.js`, `autosize-guards.js` and `history.js` updated for the new key, the reprobe and the density-keeping restore.
 - **Validation** (`bench-caps.js`, two runs, 16 shapes each at their caps): neutral step over prediction, CPU median 1.13 (1.04 to 1.27), WebGPU median 1.03 (0.83 to 1.37, including the contaminated row). Settled colonies within 15 ms: CPU 88%, WebGPU 96%; the worst took 28 ms and 18 ms. So the CPU model runs about 13% optimistic, inside the 0.8 factor.
 - **Not verified:** any other device, Safari or Firefox, and how the moving limits feel by hand.

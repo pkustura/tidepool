@@ -180,7 +180,7 @@ async function probe(name){
       // A device loss, engine switch, new colony or moved slider mid-probe
       // would time something else.
       const stillOurs = () => {
-        if (engine !== eng || loadSeq !== seq || state.reach !== r) throw new Error('interrupted during probe');
+        if (engine !== eng || loadSeq !== seq || state.reach !== r || world.w !== probeSpace(name)) throw new Error('interrupted during probe');
       };
       eng.setGrid();
       for (let i=0;i<3;i++) eng.step();
@@ -253,7 +253,13 @@ function settleEngine(){
     const name = engine.name;
     const probed = !costs[name];
     if (probed) await measure(name).catch(() => {});
-    if (engine.name !== name) return;   // a later switch settles itself
+    if (engine.name !== name){
+      // The later switch settles itself, but it built its grid and colony
+      // while the probe's tank and reach were still set.
+      applyDynamics();
+      loadColony(seedColony(state.population));
+      return;
+    }
     const before = dims(), fitted = fitToCaps(name, cost(), before);
     const changed = Object.keys(fitted).some((k) => fitted[k] !== before[k]);
     Object.assign(state, fitted);

@@ -35,10 +35,10 @@ export const SLIDER = {
 };
 const DEFAULT_REACH = 35;
 
-// ms, for an engine that couldn't be measured: several times slower than the
-// machine in the design doc, so its caps are cautious.
+// ms, for an engine that couldn't be measured: about four times slower than
+// the machine in the design doc, so its caps are cautious.
 export const DEFAULT_COST = {
-  cpu:    { perParticle: 2.5e-4, perCandidate: 3e-6 },
+  cpu:    { perParticle: 2.5e-4, perCandidate: 1e-5 },
   webgpu: { perParticle: 5e-6,   perCandidate: 1e-7 }
 };
 

@@ -149,6 +149,71 @@ async page => {
     && await page.evaluate((k) => !!JSON.parse(localStorage.getItem(k)).cpu && !!JSON.parse(localStorage.getItem(k)).webgpu, KEY);
   checks.switchFits = fits(onCpu) && onCpu.population <= 50000 && onCpu.n === onCpu.population && same(onCpu.caps, onCpu.want) && onCpu.reach === gpuBefore.reach;
 
+  // --- switching back while the new engine is still being measured: the grid
+  // and tank must be the colony's own again, not the probe's. (Only a WebGPU
+  // probe can be interrupted: the CPU one runs in a single task. WebGPU is
+  // left unmeasured by switching away during the startup probe.) ---
+  await load({ cpu: COST.cpu });
+  await page.evaluate(([k, c]) => localStorage.setItem(k, JSON.stringify({ cpu: c })), [KEY, COST.cpu]);
+  await page.goto('about:blank');
+  await page.addInitScript(() => {
+    const poll = () => {
+      const s = window.__sim;
+      if (window.__interrupted || !s) { if (!window.__interrupted) setTimeout(poll, 0); return; }
+      if (s.engine.name === 'webgpu' && s.measuring && s.state.reach !== 35 && sessionStorage.getItem('interrupt')){
+        window.__interrupted = true;
+        s.setEngine('cpu');
+      } else setTimeout(poll, 0);
+    };
+    poll();
+  });
+  await page.goto(url);
+  await page.evaluate(() => sessionStorage.setItem('interrupt', '1'));
+  await page.evaluate(() => window.__sim.ready);
+  await page.evaluate(([k, c]) => localStorage.setItem(k, JSON.stringify({ cpu: c })), [KEY, COST.cpu]);
+  await page.goto('about:blank');
+  await page.goto(url);
+  await page.waitForFunction(() => window.__sim);
+  await page.evaluate(() => window.__sim.ready);
+  await page.evaluate(() => sessionStorage.removeItem('interrupt'));
+  detail.backAndForth = await page.evaluate(async () => {
+    const s = window.__sim, sel = document.querySelector('#controls select');
+    const pick = (text) => {
+      sel.selectedIndex = [...sel.options].findIndex((o) => o.textContent === text);
+      sel.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const startedOn = s.engine.name;
+    pick('WebGPU');
+    let waited = 0;
+    while (!(s.engine.name === 'webgpu' && s.state.reach !== 35) && waited++ < 200) await new Promise((r) => setTimeout(r, 0));
+    const probing = startedOn === 'cpu' && s.measuring && s.state.reach !== 35;
+    pick('CPU');
+    await new Promise((r) => setTimeout(r, 100));
+    while (s.measuring) await new Promise((r) => setTimeout(r, 20));
+    const g = s.gridDims(), real = (await s.particles());
+    s.stepN(1);
+    return { probing, engine: s.engine.name, reach: s.state.reach, spaceSize: s.state.spaceSize,
+      population: s.state.population, n: real.n, world: (await import('/js/sim.js')).world.w, cell: g.cellSize, cols: g.cols,
+      maxX: real.px.reduce((m, x) => Math.max(m, x), 0) };
+  });
+  const bf = detail.backAndForth;
+  checks.backAndForthProbing = bf.probing;
+  checks.backAndForth = bf.engine === 'cpu' && bf.reach === 35 && bf.n === bf.population
+    && bf.cell === 35 && bf.cols === Math.ceil(bf.spaceSize / 35)
+    && bf.maxX > bf.spaceSize * 0.85 && bf.maxX <= bf.spaceSize * 0.9 + 30 && bf.world === bf.spaceSize;
+
+  // --- moving Space during a probe: that timing is discarded, not cached ---
+  await load(COST);
+  detail.spaceMid = await page.evaluate(async (k) => {
+    const s = window.__sim;
+    const run = s.autoSize({ force: true });
+    s.state.spaceSize = 12000;
+    s.applyDynamics();
+    await run;
+    return { cached: JSON.parse(localStorage.getItem(k)).webgpu, source: s.autoSizeSource };
+  }, KEY);
+  checks.spaceMidDiscarded = same(detail.spaceMid.cached, COST.webgpu);
+
   // --- device loss: same, without the panel ---
   await load(COST);
   await page.evaluate(() => { const s = window.__sim; Object.assign(s.state, { population: 250000, spaceSize: 7000 }); s.applyDynamics(); s.newColony(); s.loseGpu(); });
@@ -183,6 +248,7 @@ async page => {
       && s.history.entries()[0].near.every((v, i) => v === s.rules.near[i]);
   });
   await page.evaluate(() => localStorage.clear());
+  await page.evaluate(() => sessionStorage.clear());
   const failed = Object.keys(checks).filter((k) => !checks[k]);
   return { pass: failed.length === 0, failed, checks, detail: failed.length ? detail : { reprobed, onCpu: detail.onCpu } };
 }
