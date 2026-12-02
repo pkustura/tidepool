@@ -33,12 +33,23 @@ async page => {
       want: c.capsFor(s.engine.name, cost, { population, spaceSize, reach }),
       n: (await s.particles()).n, loads: window.__loads, mass: Array.from(s.rules.mass).join() };
   });
-  const countLoads = () => page.evaluate(() => {
+  // Counts reseeds: loads of a different colony. Changing the space reloads
+  // the same particles rescaled into the new tank (same count, same groups in
+  // the same order), which keeps the colony and isn't counted.
+  const countLoads = () => page.evaluate(async () => {
     const e = window.__sim.engine, orig = e.load;
     window.__loads = 0;
     if (e.counted) return;
     e.counted = true;
-    e.load = (c) => { window.__loads++; orig(c); };
+    const now = await window.__sim.particles();
+    let last = now.kind.slice(0, now.n);
+    e.load = (c) => {
+      const kinds = c.kind.slice(0, c.n);
+      const same = last && last.length === kinds.length && last.every((k, i) => k === kinds[i]);
+      if (!same) window.__loads++;
+      last = kinds;
+      orig(c);
+    };
   });
   const row = (label) => page.locator('#controls .tp-lblv', { has: page.locator('.tp-lblv_l', { hasText: new RegExp(`^${label}(How|Size|$)`) }) });
   const type = async (label, value) => {

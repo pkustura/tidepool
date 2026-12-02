@@ -104,19 +104,50 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rea
 // Live particle count, for the readout.
 let colonyN = 0;
 let loadSeq = 0;   // bumped by every load, so a pending scatter can tell it is stale
+let laidOut = 0;          // the tank size the loaded particles are positioned for
 function loadColony(colony){
   loadSeq++;
   engine.load(colony);
   colonyN = colony.n;
+  laidOut = world.w;
 }
 
-// Space or reach changed: resize the world, the engine's grid and the camera.
+// Space or reach changed: resize the world, the engine's grid and the camera,
+// then rescale the colony into the new tank. Returns when the rescale lands.
 function applyDynamics(){
   world.w = state.spaceSize;
   world.h = state.spaceSize;
   engine.setGrid();
   fitCamera();
   refreshCaps();
+  return rescaleColony();
+}
+
+// Without this, shrinking the tank leaves particles outside the walls; the
+// wall force then flings them across and they pile up on the far walls.
+// Positions scale with the tank, so the colony keeps its arrangement and only
+// its density changes. Checked a microtask later: callers that reseed right
+// after resizing (New colony, history, links) have loaded a colony laid out
+// for the new tank by then, and the readback is skipped. One at a time: an
+// in-flight rescale uses the tank size at the moment its read lands.
+let rescaling = null;
+function rescaleColony(){
+  if (rescaling) return rescaling;
+  rescaling = Promise.resolve().then(() => {
+    if (world.w === laidOut) return;
+    const seq = loadSeq, eng = engine;
+    return eng.readParticles().then((colony) => {
+      if (seq !== loadSeq || eng !== engine || world.w === laidOut) return;
+      const k = world.w / laidOut, hiX = world.w - 2, hiY = world.h - 2;
+      for (let i = 0; i < colony.n; i++){
+        colony.px[i] = Math.min(hiX, Math.max(2, colony.px[i] * k));
+        colony.py[i] = Math.min(hiY, Math.max(2, colony.py[i] * k));
+      }
+      loadColony(colony);
+    });
+  }).catch(() => {})   // e.g. device lost mid-read; the fallback handles it
+    .finally(() => { rescaling = null; });
+  return rescaling;
 }
 
 // --- auto-size and caps (js/calibrate.js) ---
