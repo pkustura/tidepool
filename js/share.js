@@ -10,7 +10,7 @@
 //   u32 FNV-1a checksum of everything before it
 // The checksum rejects mistyped or truncated links instead of loading a
 // slightly different colony. Matrices are exact 32-bit floats.
-import { RULE_MODE_KEYS, MAX_GROUPS, MASS_MIN, MASS_MAX, WEIGHT_MIN, WEIGHT_MAX } from './sim.js';
+import { RULE_MODE_KEYS, MAX_GROUPS, GPU_MAX_POP, SPACE_MAX, MASS_MIN, MASS_MAX, WEIGHT_MIN, WEIGHT_MAX } from './sim.js';
 
 const VERSION = 1;
 const HEADER = 16;   // bytes before the float arrays
@@ -69,7 +69,7 @@ export function decodeRecipe(code){
   const population = v.getUint32(5, true), spaceSize = v.getUint16(9, true), reach = v.getUint8(11);
   const momentum = v.getFloat32(12, true);
   const inRange = (x, lo, hi) => Number.isFinite(x) && x >= lo && x <= hi;
-  if (!mode || !inRange(population, 200, 1000000) || !inRange(spaceSize, 600, 20000)
+  if (!mode || !inRange(population, 200, GPU_MAX_POP) || !inRange(spaceSize, 600, SPACE_MAX)
     || !inRange(reach, 15, 150) || !inRange(momentum, 0.5 - 1e-6, 0.99 + 1e-6)) return null;
   let o = HEADER;
   const take = (n) => {

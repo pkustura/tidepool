@@ -1,4 +1,4 @@
-import { state, rules, CPU_MAX_POP, RULE_MODES, world, pointer, gridDims, seedColony, scatterColony, makeRules, initMass, initWeights, clamp } from './sim.js';
+import { state, rules, CPU_MAX_POP, SPACE_MAX, RULE_MODES, world, pointer, gridDims, seedColony, scatterColony, makeRules, initMass, initWeights, clamp } from './sim.js';
 import { encodeRecipe, decodeRecipe } from './share.js';
 import { createHistory } from './history.js';
 import { camera, view, fitCamera } from './camera.js';
@@ -418,7 +418,7 @@ function loadSharedFromHash({ atStartup = false } = {}){
   const density = shared.population / (shared.spaceSize * shared.spaceSize);
   const maxPop = MAX_POP[engine.name];
   const target = Math.min(state.population, maxPop);
-  const spaceSize = clamp(Math.round(Math.sqrt(target / density) / 200) * 200, 600, 20000);
+  const spaceSize = clamp(Math.round(Math.sqrt(target / density) / 200) * 200, 600, SPACE_MAX);
   // Then fit the population to the rounded tank: rounding a small tank to
   // 200 units alone moves the density by up to ~8%.
   const population = clamp(Math.round(density * spaceSize * spaceSize / 100) * 100, 200, maxPop);

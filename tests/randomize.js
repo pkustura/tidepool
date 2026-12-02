@@ -1,7 +1,7 @@
 async page => {
   // "Randomize motion" must pick a space that suits the current population:
   // never more than about twice the target density, within the slider's
-  // 600-20,000 range. (It used to pick 600-6,000 regardless, which at 1M
+  // 600-40,000 range. (It used to pick 600-6,000 regardless, which at 1M
   // particles could hang the GPU.)
   //   playwright-cli run-code --filename=tests/randomize.js
   await page.goto('http://localhost:8934/index.html');
@@ -17,7 +17,7 @@ async page => {
   const TARGET = 0.003125;
   const worst = Math.max(...spaces.map(s => 1000000 / (s * s))) / TARGET;
   return {
-    pass: spaces.every(s => s >= 600 && s <= 20000) && worst <= 2.1,
+    pass: spaces.every(s => s >= 600 && s <= 40000) && worst <= 2.1,
     worstDensityVsTarget: +worst.toFixed(2), spaces
   };
 }

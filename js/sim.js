@@ -24,11 +24,17 @@ export const WALL_MARGIN = 28;
 export const WALL_FORCE = 0.35;
 export const WALL_DAMP = 0.35;
 export const FORCE_SCALE = 0.62;
-// 0.015 lets a phone fit even the largest (20,000) tank on screen.
-export const MIN_ZOOM = 0.015, MAX_ZOOM = 4;
+// 0.008 lets a phone fit even the largest (SPACE_MAX) tank on screen.
+export const MIN_ZOOM = 0.008, MAX_ZOOM = 4;
 
 export const CPU_MAX_POP = 50000;
-export const GPU_MAX_POP = 1000000;
+// Below this the device's measured caps decide. 4M is what WebGPU's default
+// limits guarantee: 62,500 workgroups of 64 per dispatch (limit 65,535) and
+// 96 MB particle buffers (binding limit 128 MiB).
+export const GPU_MAX_POP = 4000000;
+// The largest tank: holds about 5M particles at the target density, so big
+// colonies keep normal density. Share links store it in 16 bits.
+export const SPACE_MAX = 40000;
 
 export const state = {
   groupCount: 5,

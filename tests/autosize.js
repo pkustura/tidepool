@@ -55,7 +55,7 @@ async page => {
   const viewZoom = (r) => (r.viewMin - 40) / r.spaceSize;
   const checks = {
     freshProbed: fresh.source === 'probe' && fresh.engine === 'webgpu',
-    freshInRange: fresh.population >= 20000 && fresh.population <= 1000000 && fresh.spaceSize >= 600 && fresh.spaceSize <= 20000,
+    freshInRange: fresh.population >= 20000 && fresh.population <= 4000000 && fresh.spaceSize >= 600 && fresh.spaceSize <= 40000,
     freshDensity: Math.abs(density(fresh) - DENSITY) / DENSITY < 0.05,
     freshLoaded: fresh.n === fresh.population,
     reloadCached: reload.source === 'cache' && reload.population === fresh.population && reload.spaceSize === fresh.spaceSize,

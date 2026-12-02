@@ -7,7 +7,7 @@
 // cost per candidate (a particle the 3x3 cell scan has to look at), which
 // predict the step time of any population, space and reach. Pure: no DOM, no
 // engine. See docs/superpowers/specs/2026-12-01-device-caps-design.md.
-import { CPU_MAX_POP, GPU_MAX_POP, clamp, cellSizeFor } from './sim.js';
+import { CPU_MAX_POP, GPU_MAX_POP, SPACE_MAX, clamp, cellSizeFor } from './sim.js';
 
 export const TARGET_DENSITY = 0.003125;  // particles per square unit (50,000 in 4,000²)
 export const BUDGET_MS = 6;              // auto-size: per step, leaving room to draw at 60 fps
@@ -23,14 +23,14 @@ export const PROBE = {
 };
 export const RANGE = {
   cpu:    [10000, 50000],
-  webgpu: [20000, 1000000]
+  webgpu: [20000, GPU_MAX_POP]
 };
 export const MAX_POP = { cpu: CPU_MAX_POP, webgpu: GPU_MAX_POP };
 export const FALLBACK = { population: 50000, spaceSize: 4000 };
 // The sliders' own ranges and steps, which the caps narrow.
 export const SLIDER = {
   population: { min: 200, step: 100 },
-  spaceSize:  { min: 600, max: 20000, step: 200 },
+  spaceSize:  { min: 600, max: SPACE_MAX, step: 200 },
   reach:      { min: 15, max: 150, step: 5 }
 };
 const DEFAULT_REACH = 35;

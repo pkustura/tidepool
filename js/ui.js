@@ -2,7 +2,7 @@ import { Pane } from 'https://cdn.jsdelivr.net/npm/tweakpane@4.0.5/dist/tweakpan
 import { TARGET_DENSITY } from './calibrate.js';
 import { createAffinities } from './affinities.js';
 import {
-  state, rules, PALETTE, MAX_GROUPS, CPU_MAX_POP, GPU_MAX_POP, RULE_MODES, RULE_MODE_KEYS,
+  state, rules, PALETTE, MAX_GROUPS, CPU_MAX_POP, GPU_MAX_POP, SPACE_MAX, RULE_MODES, RULE_MODE_KEYS,
   MASS_MIN, MASS_MAX, WEIGHT_MIN, WEIGHT_MAX, rnd
 } from './sim.js';
 
@@ -238,7 +238,7 @@ export function buildUI(handlers){
   const momentumBinding = motionPane.addBinding(state, 'momentum', { label: 'Momentum', min: 0.5, max: 0.99, step: 0.01 });
   hint(momentumBinding, 'How long they coast');
   motionPane.addBinding(state, 'timeScale', { label: 'Speed', min: 0.1, max: 4, step: 0.1 });
-  const spaceBinding = motionPane.addBinding(state, 'spaceSize', { label: 'Space', min: 600, max: 20000, step: 200 })
+  const spaceBinding = motionPane.addBinding(state, 'spaceSize', { label: 'Space', min: 600, max: SPACE_MAX, step: 200 })
     .on('change', unlessSuppressed(() => handlers.onDynamics(true)));
   hint(spaceBinding, 'Size of the pool');
   motionPane.addBinding(state, 'stirStrength', { label: 'Stir strength', min: 0.5, max: 20, step: 0.5 });
@@ -249,7 +249,7 @@ export function buildUI(handlers){
     // (half to double the density), so a huge colony is never crammed into
     // a tiny tank.
     const fit = Math.sqrt(state.population / TARGET_DENSITY) * rnd(0.71, 1.4);
-    state.spaceSize = Math.min(20000, Math.max(600, Math.round(fit / 200) * 200));
+    state.spaceSize = Math.min(SPACE_MAX, Math.max(600, Math.round(fit / 200) * 200));
     state.timeScale = +rnd(0.1, 4).toFixed(1);
     handlers.onDynamicsRandomize();
     motionPane.refresh();

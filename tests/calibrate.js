@@ -67,17 +67,17 @@ async page => {
     // --- caps: every one of the three limits is the last step that fits ---
     const SET = [['cpu', slow], ['webgpu', fast], ['webgpu', { perParticle: 1e-5, perCandidate: 3e-7 }],
       ['cpu', { perParticle: 1e-2, perCandidate: 1e-4 }], ['cpu', DEFAULT_COST.cpu], ['webgpu', DEFAULT_COST.webgpu]];
-    const HARD = { cpu: 50000, webgpu: 1000000 };
+    const HARD = { cpu: 50000, webgpu: 4000000 };
     const bad = [];
     for (const [engine, cost] of SET){
       const budget = capBudget(engine, cost);
       const fits = (d) => predictMs(cost, d) <= budget;
-      for (const population of [200, 5000, 20000, 50000, 300000, 1000000]) for (const spaceSize of [600, 2600, 4000, 9000, 20000]) for (const reach of [15, 35, 80, 150]){
+      for (const population of [200, 5000, 20000, 50000, 300000, 1000000, 4000000]) for (const spaceSize of [600, 2600, 4000, 9000, 20000, 40000]) for (const reach of [15, 35, 80, 150]){
         const d = fitToCaps(engine, cost, { population, spaceSize, reach });
         const where = JSON.stringify({ engine, cost, population, spaceSize, reach, d });
         if (!fits(d) && !(d.population === 200 && d.reach === 15)) bad.push('infeasible ' + where);
         if (d.population < 200 || d.population > HARD[engine] || d.population % 100) bad.push('population ' + where);
-        if (d.spaceSize < 600 || d.spaceSize > 20000 || d.spaceSize % 200) bad.push('space ' + where);
+        if (d.spaceSize < 600 || d.spaceSize > 40000 || d.spaceSize % 200) bad.push('space ' + where);
         if (d.reach < 15 || d.reach > 150 || d.reach % 5) bad.push('reach ' + where);
         if (d.population > population || d.spaceSize > spaceSize || d.reach > reach) bad.push('grew ' + where);
         const c = capsFor(engine, cost, d);
@@ -113,7 +113,7 @@ async page => {
     // Randomize: population is never touched (no reseed); reach and space fit.
     const rolls = [];
     for (const [engine, cost] of SET) for (const reach of [15, 60, 150]) for (const spaceSize of [600, 4000, 12000]){
-      const population = Math.min(HARD[engine], capsFor(engine, cost, { population: 200, spaceSize: 20000, reach: 15 }).populationMax);
+      const population = Math.min(HARD[engine], capsFor(engine, cost, { population: 200, spaceSize: 40000, reach: 15 }).populationMax);
       const d = fitDynamics(engine, cost, { population, spaceSize, reach });
       if (d.population !== population || predictMs(cost, d) > capBudget(engine, cost) || d.reach % 5 || d.reach < 15 || d.spaceSize % 200) rolls.push({ engine, cost, reach, spaceSize, d });
     }
