@@ -18,6 +18,9 @@
 //                               GPU submits the frame's commands
 //   resize(): void              reads view { w, h, dpr }; sizes its own canvas
 //   flush(): Promise<void>      GPU: submit pending work, await onSubmittedWorkDone
+//   rescale(k): void            multiplies every position by k, clamped inside
+//                               the current world; done before the next step
+//                               or draw, with no readback
 //   readParticles(): Promise<Colony>
 //                               copy of the current particles, in engine order
 //   destroy(): void

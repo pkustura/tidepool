@@ -13,7 +13,7 @@ import {
   WALL_MARGIN, WALL_FORCE, WALL_DAMP, FORCE_SCALE
 } from './sim.js';
 import {
-  BIN_WGSL, SCAN_BLOCKS_WGSL, SCAN_TOTALS_WGSL, SCAN_ADD_WGSL, SCATTER_WGSL, FORCE_WGSL,
+  BIN_WGSL, SCAN_BLOCKS_WGSL, SCAN_TOTALS_WGSL, SCAN_ADD_WGSL, SCATTER_WGSL, FORCE_WGSL, RESCALE_WGSL,
   RENDER_WGSL
 } from './gpu-shaders.js';
 
@@ -95,6 +95,9 @@ function makeEngine(canvas, device, context, format, onLost){
   const scanAddPipe = pipe('scanAdd', SCAN_ADD_WGSL);
   const scatterPipe = pipe('scatter', SCATTER_WGSL);
   const forcePipe = pipe('force', FORCE_WGSL);
+  const rescalePipe = pipe('rescale', RESCALE_WGSL);
+  const rescaleBuf = device.createBuffer({ label: 'rescale', size: 16,
+    usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
 
   // Render state: trail texture (recreated by resize), one uniform block and
   // three pipelines from one module. All blend with src-alpha / one-minus-src-alpha
@@ -208,7 +211,8 @@ function makeEngine(canvas, device, context, format, onLost){
       scanTotals: bg(scanTotalsPipe, [blockSums]),
       scanAdd: bg(scanAddPipe, [paramsBuf, cellStart, blockSums]),
       scatter: bg(scatterPipe, [paramsBuf, particlesA, particlesB, cellStart, cellOf, rank]),
-      force: bg(forcePipe, [paramsBuf, particlesB, particlesA, cellStart, nearBuf, farBuf, massBuf])
+      force: bg(forcePipe, [paramsBuf, particlesB, particlesA, cellStart, nearBuf, farBuf, massBuf]),
+      rescale: bg(rescalePipe, [rescaleBuf, particlesA])
     };
   }
 
@@ -227,6 +231,22 @@ function makeEngine(canvas, device, context, format, onLost){
     pass.setPipeline(scatterPipe);    pass.setBindGroup(0, bindGroups.scatter);    pass.dispatchWorkgroups(groups);
     pass.setPipeline(forcePipe);      pass.setBindGroup(0, bindGroups.force);      pass.dispatchWorkgroups(groups);
     pass.end();
+  }
+
+  // Submitted right away: the uniform is written through the queue, so a
+  // second rescale before the frame's submit would overwrite this one's k.
+  function rescale(k){
+    if (n === 0 || !particlesA || !cellCount) return;
+    if (paramsDirty){ writeParams(); paramsDirty = false; }   // bind groups need the rule buffers
+    if (!bindGroups) makeBindGroups();
+    const u = new ArrayBuffer(16);
+    new Float32Array(u, 0, 3).set([k, world.w - 2, world.h - 2]);
+    new Uint32Array(u, 12, 1)[0] = n;
+    device.queue.writeBuffer(rescaleBuf, 0, u);
+    const pass = getEncoder().beginComputePass({ label: 'rescale' });
+    pass.setPipeline(rescalePipe); pass.setBindGroup(0, bindGroups.rescale); pass.dispatchWorkgroups(Math.ceil(n / 64));
+    pass.end();
+    submit();
   }
 
   function getEncoder(){
@@ -355,6 +375,6 @@ function makeEngine(canvas, device, context, format, onLost){
   return {
     name: 'webgpu',
     device,   // exposed for tests only
-    load, setGrid, step, draw, resize, flush, readParticles, grid, destroy
+    load, setGrid, step, draw, resize, rescale, flush, readParticles, grid, destroy
   };
 }

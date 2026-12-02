@@ -152,6 +152,22 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>){
 // particles via a half-stencil; here thread i scans the full 3x3 neighborhood
 // (its own cell included) and accumulates only its own force from its own
 // matrix row, which gives the same force on i.
+// Rescale: multiply every position by k when the tank changes size, clamped
+// inside the new tank like the force pass's edge clamp. Own uniform, so it
+// doesn't depend on Params being current.
+export const RESCALE_WGSL = /* wgsl */`
+struct Rescale { k: f32, hiX: f32, hiY: f32, n: u32 }
+struct Particle { pos: vec2<f32>, vel: vec2<f32>, kind: u32, pad: u32 }
+@group(0) @binding(0) var<uniform> S: Rescale;
+@group(0) @binding(1) var<storage, read_write> parts: array<Particle>;
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>){
+  let i = gid.x;
+  if (i >= S.n) { return; }
+  parts[i].pos = clamp(parts[i].pos * S.k, vec2<f32>(2.0), vec2<f32>(S.hiX, S.hiY));
+}
+`;
+
 export const FORCE_WGSL = PARAMS_WGSL + /* wgsl */`
 @group(0) @binding(0) var<uniform> P: Params;
 @group(0) @binding(1) var<storage, read> src: array<Particle>;

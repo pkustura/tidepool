@@ -324,6 +324,14 @@ export function createCpuEngine(canvas){
   }
 
   // The live arrays ping-pong every step, so copy at call time.
+  function rescale(k){
+    const hiX = world.w - 2, hiY = world.h - 2;
+    for (let i = 0; i < n; i++){
+      px[i] = Math.min(hiX, Math.max(2, px[i] * k));
+      py[i] = Math.min(hiY, Math.max(2, py[i] * k));
+    }
+  }
+
   function readParticles(){
     const c = makeColony(n);
     c.px.set(px.subarray(0, n)); c.py.set(py.subarray(0, n));
@@ -334,7 +342,7 @@ export function createCpuEngine(canvas){
 
   return {
     name: 'cpu',
-    load, setGrid, step, draw, resize,
+    load, setGrid, step, draw, resize, rescale,
     flush: () => Promise.resolve(),
     readParticles,
     destroy(){}

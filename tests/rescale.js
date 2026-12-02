@@ -57,7 +57,22 @@ async page => {
       let freshMax = 0;
       for (let i = 0; i < fresh.n; i++) freshMax = Math.max(freshMax, fresh.px[i]);
       checks[name + '_staleDropped'] = freshMax > 1500 && freshMax < 1800;   // seeded in 10-90% of 2000
-      detail[name] = { maxErr, onWall, maxX, freshMax };
+
+      // Same frame, no readback: the rescale is done by the time
+      // applyDynamics returns (no awaiting), so the next draw shows the new
+      // layout at the new zoom instead of flickering through the old one.
+      const pre = await sim.particles();
+      let reads = 0;
+      const eng = sim.engine, origRead = eng.readParticles;
+      eng.readParticles = () => { reads++; return origRead(); };
+      sim.state.spaceSize = 3000;
+      sim.applyDynamics();
+      eng.readParticles = origRead;
+      const now = await sim.particles();
+      let syncErr = 0;
+      for (let i = 0; i < now.n; i++) syncErr = Math.max(syncErr, Math.abs(now.px[i] - Math.min(2998, Math.max(2, pre.px[i] * 1.5))));
+      checks[name + '_sameFrame'] = reads === 0 && syncErr < 0.01;
+      detail[name] = { maxErr, onWall, maxX, freshMax, reads, syncErr };
     }
     return { checks, detail };
   });
