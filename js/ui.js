@@ -2,7 +2,7 @@ import { Pane } from 'https://cdn.jsdelivr.net/npm/tweakpane@4.0.5/dist/tweakpan
 import { TARGET_DENSITY } from './calibrate.js';
 import { createAffinities } from './affinities.js';
 import {
-  state, rules, PALETTE, CPU_MAX_POP, GPU_MAX_POP, RULE_MODES, RULE_MODE_KEYS,
+  state, rules, PALETTE, MAX_GROUPS, CPU_MAX_POP, GPU_MAX_POP, RULE_MODES, RULE_MODE_KEYS,
   MASS_MIN, MASS_MAX, WEIGHT_MIN, WEIGHT_MAX, rnd
 } from './sim.js';
 
@@ -163,7 +163,7 @@ export function buildUI(handlers){
   // history entry, and briefly run the sim with a group count that didn't
   // match its rules.
   const groupProxy = { groupCount: state.groupCount };
-  const groupBinding = colonyPane.addBinding(groupProxy, 'groupCount', { label: 'Groups', min: 1, max: 6, step: 1 })
+  const groupBinding = colonyPane.addBinding(groupProxy, 'groupCount', { label: 'Groups', min: 1, max: MAX_GROUPS, step: 1 })
     .on('change', unlessSuppressed((ev) => {
       if (!ev.last || ev.value === state.groupCount) return;
       state.groupCount = ev.value;

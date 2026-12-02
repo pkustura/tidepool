@@ -80,7 +80,7 @@ export function createCpuEngine(canvas){
     const invFarSpan = 1/(reach-mid);
 
     // Group-indexed accel scalars (F/m), rebuilt every step — groupCount
-    // is at most 6, so this is cheap, and it can't go stale if a mass
+    // is at most MAX_GROUPS (8), so this is cheap, and it can't go stale if a mass
     // slider was dragged mid-frame the way a cached version could.
     const accel = new Float32Array(count);
     for (let g=0; g<count; g++) accel[g] = FORCE_SCALE/rules.mass[g];

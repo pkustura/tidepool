@@ -65,9 +65,9 @@ async page => {
   checks.speciesFolded = await page.evaluate(() => [...document.querySelectorAll('.section')]
     .every(s => s.classList.contains('folded') === (s.dataset.section === 'species')));
 
-  // Everything unfolded, at 6 groups, at both sizes.
+  // Everything unfolded, at 8 groups (the most), at both sizes.
   await page.evaluate(() => {
-    window.__sim.state.groupCount = 6; window.__sim.newColony();
+    window.__sim.state.groupCount = 8; window.__sim.newColony();
     for (const s of document.querySelectorAll('.section.folded')) s.querySelector('.section-head').click();
   });
   checks.unfolds = await page.evaluate(() => !document.querySelector('.section.folded'));

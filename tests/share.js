@@ -48,11 +48,15 @@ async page => {
     new DataView(v2.buffer).setUint32(body.length, fnv(body), true);
     const flipAt = Math.floor(c6.length / 2);
     const flipped = c6.slice(0, flipAt) + (c6[flipAt] === 'A' ? 'B' : 'A') + c6.slice(flipAt + 1);
+    // 8 groups is the most; a well-formed, checksummed 9-group code is refused.
+    const r8 = recipeWith(8, 11), r9 = recipeWith(9, 12);
     const shared3 = recipeWith(3, 42), shared6 = recipeWith(6, 77);
     return {
       roundTrip1: same(r1, decodeRecipe(encodeRecipe(r1))),
       roundTrip6: same(r6, decodeRecipe(c6)),
       codeLength6: c6.length,
+      roundTrip8: same(r8, decodeRecipe(encodeRecipe(r8))),
+      rejects9: decodeRecipe(encodeRecipe(r9)) === null,
       rejects: ['', 'xyz', c6.slice(0, -4), flipped, b64(v2)].map(c => decodeRecipe(c) === null),
       // Crafted but well-formed links with values the app never generates.
       rejectsCrafted: [
@@ -131,6 +135,7 @@ async page => {
   const near5 = (d) => Math.abs(d - codec.shared3.density) / codec.shared3.density < 0.05;
   const checks = {
     roundTrip1: codec.roundTrip1, roundTrip6: codec.roundTrip6,
+    roundTrip8: codec.roundTrip8, rejects9: codec.rejects9,
     rejectsBadCodes: codec.rejects.every(Boolean),
     shareButton: shared.ok, copiedLabel: shared.copiedLabel,
     openedRules: opened.near === codec.shared3.near && opened.far === codec.shared3.far && opened.groupCount === 3,

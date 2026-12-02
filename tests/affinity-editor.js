@@ -122,13 +122,13 @@ async page => {
   checks.closesWithSettings = !(await pop()).visible;
   await page.evaluate(() => document.getElementById('btnSettings').click());
 
-  // Every cell at 6 groups opens inside the window, including a short one.
-  await page.evaluate(() => { window.__sim.state.groupCount = 6; window.__sim.newColony(); });
+  // Every cell at 8 groups (the most) opens inside the window, including a short one.
+  await page.evaluate(() => { window.__sim.state.groupCount = 8; window.__sim.newColony(); });
   checks.insideViewport = true;
   for (const [width, height] of [[1280, 800], [900, 560]]){
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(150);
-    for (const band of ['near', 'far']) for (let i = 0; i < 36; i++){
+    for (const band of ['near', 'far']) for (let i = 0; i < 64; i++){
       await page.click(cell(band, i));
       const p = await pop();
       if (!p.visible || !p.inside) checks.insideViewport = false;

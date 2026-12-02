@@ -4,13 +4,13 @@
 // static hosting.
 //
 // Format (little-endian), base64url without padding:
-//   u8 version (1) | u8 groupCount (1-6) | u8 ruleMode index | u16 specimenNo
+//   u8 version (1) | u8 groupCount (1-MAX_GROUPS) | u8 ruleMode index | u16 specimenNo
 //   u32 population | u16 spaceSize | u8 reach | f32 momentum
 //   f32 near[g*g] | f32 far[g*g] | f32 mass[g] | f32 weight[g]
 //   u32 FNV-1a checksum of everything before it
 // The checksum rejects mistyped or truncated links instead of loading a
 // slightly different colony. Matrices are exact 32-bit floats.
-import { RULE_MODE_KEYS, MASS_MIN, MASS_MAX, WEIGHT_MIN, WEIGHT_MAX } from './sim.js';
+import { RULE_MODE_KEYS, MAX_GROUPS, MASS_MIN, MASS_MAX, WEIGHT_MIN, WEIGHT_MAX } from './sim.js';
 
 const VERSION = 1;
 const HEADER = 16;   // bytes before the float arrays
@@ -61,7 +61,7 @@ export function decodeRecipe(code){
   if (!bytes || bytes.length < HEADER + 4) return null;
   const v = new DataView(bytes.buffer);
   const g = v.getUint8(1);
-  if (v.getUint8(0) !== VERSION || g < 1 || g > 6) return null;
+  if (v.getUint8(0) !== VERSION || g < 1 || g > MAX_GROUPS) return null;
   const end = HEADER + (2 * g * g + 2 * g) * 4;
   if (bytes.length !== end + 4) return null;
   if (v.getUint32(end, true) !== fnv1a(bytes.subarray(0, end))) return null;

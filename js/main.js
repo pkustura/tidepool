@@ -300,7 +300,7 @@ function withOriginals({ near, far }){
 }
 // The parts of a colony the user can change after creating it (affinities,
 // and the Species and Dynamics sliders). Its regime and group count are never
-// re-captured: the Group and Regime controls write the *next* colony's values
+// re-captured: the Groups and Regime controls write the *next* colony's values
 // into state before asking for it. `rules` still holds the current colony's
 // arrays at that point, so capturing those is safe.
 function withLatestTweaks(entry){

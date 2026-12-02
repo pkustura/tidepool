@@ -20,8 +20,8 @@ async page => {
   const onTitle = await pinch(await center('.tag'));
   const onCanvas = await pinch(await center('#canvasLayer'));
 
-  // Open the sheet on its longest tab: Species at 6 groups, all unfolded.
-  await page.evaluate(() => { window.__sim.state.groupCount = 6; window.__sim.newColony(); });
+  // Open the sheet on its longest tab: Species at 8 groups (the most), all unfolded.
+  await page.evaluate(() => { window.__sim.state.groupCount = 8; window.__sim.newColony(); });
   await page.click('#btnSettings');
   await page.click('#sectionTabs [data-tab="species"]');
   await page.evaluate(() => {

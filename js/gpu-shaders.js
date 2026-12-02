@@ -1,4 +1,5 @@
 // WGSL source strings, exported by name.
+import { MAX_GROUPS } from './sim.js';
 
 // Params uniform, shared by every pass. 28 words = 112 bytes; the JS packing
 // in gpu-engine.js (writeParams) must match this order.
@@ -241,15 +242,15 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>){
 
 // Render pass. One uniform block (R) drives all three pipelines:
 // scale/ox/oy map world units to device pixels (dpr * camera), canvasW/H are
-// the trail texture size in device pixels. Palette is indexed by kind % 6.
-// 40 words = 160 bytes; the packing in gpu-engine.js (draw) must match.
+// the trail texture size in device pixels. Palette is indexed by kind % MAX_GROUPS.
+// 16 + 4*MAX_GROUPS words (192 bytes at 8 groups); the packing in gpu-engine.js (draw) must match.
 export const RENDER_WGSL = /* wgsl */`
 struct Render {
   scale: f32, ox: f32, oy: f32, dotR: f32,
   canvasW: f32, canvasH: f32, ringR: f32, ringHalf: f32,
   stirX: f32, stirY: f32, pad0: f32, pad1: f32,
   bg: vec4<f32>,
-  palette: array<vec4<f32>, 6>,
+  palette: array<vec4<f32>, ${MAX_GROUPS}>,
 }
 struct Particle { pos: vec2<f32>, vel: vec2<f32>, kind: u32, pad: u32 }
 @group(0) @binding(0) var<uniform> R: Render;
@@ -291,7 +292,7 @@ fn dotVs(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> DotO
   var o: DotOut;
   o.pos = toClip(center + c * half);
   o.local = c * half;
-  o.color = R.palette[p.kind % 6u].rgb;
+  o.color = R.palette[p.kind % ${MAX_GROUPS}u].rgb;
   return o;
 }
 @fragment

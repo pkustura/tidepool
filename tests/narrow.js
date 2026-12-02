@@ -13,7 +13,7 @@ async page => {
   const names = ['colony', 'affinities', 'species', 'motion', 'view'];
   const detail = {};
 
-  await page.evaluate(() => { window.__sim.state.groupCount = 6; window.__sim.newColony(); });
+  await page.evaluate(() => { window.__sim.state.groupCount = 8; window.__sim.newColony(); });
   for (const [width, height] of [[390, 844], [360, 740], [820, 1100]]){
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(150);

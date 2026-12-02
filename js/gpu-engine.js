@@ -8,7 +8,7 @@
 // stir ring into it, copies it to the canvas and submits the frame's commands.
 import { camera, view, stirRadius } from './camera.js';
 import {
-  state, rules, world, pointer, gridDims, makeColony, PALETTE,
+  state, rules, world, pointer, gridDims, makeColony, PALETTE, MAX_GROUPS,
   COLLISION_R,
   WALL_MARGIN, WALL_FORCE, WALL_DAMP, FORCE_SCALE
 } from './sim.js';
@@ -100,9 +100,9 @@ function makeEngine(canvas, device, context, format, onLost){
   // three pipelines from one module. All blend with src-alpha / one-minus-src-alpha
   // on color and leave destination alpha alone.
   let trail = null, trailView = null, trailFresh = true;
-  const renderBuf = device.createBuffer({ label: 'render', size: 160,
+  const renderBuf = device.createBuffer({ label: 'render', size: (16 + 4 * MAX_GROUPS) * 4,
     usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-  const renderData = new Float32Array(40);
+  const renderData = new Float32Array(16 + 4 * MAX_GROUPS);
   PALETTE.forEach((c, i) => {
     const v = parseInt(c.hex.slice(1), 16);
     renderData.set([(v >> 16 & 255) / 255, (v >> 8 & 255) / 255, (v & 255) / 255, 1], 16 + i * 4);

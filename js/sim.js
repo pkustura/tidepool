@@ -7,8 +7,13 @@ export const PALETTE = [
   { name:'lime',    hex:'#B7DE3E' },
   { name:'amber',   hex:'#F2A93C' },
   { name:'violet',  hex:'#9B84E8' },
-  { name:'rose',    hex:'#EE7F7F' }
+  { name:'rose',    hex:'#EE7F7F' },
+  { name:'blue',    hex:'#4C7DF0' },
+  { name:'jade',    hex:'#3DC98A' }
 ];
+// One color per group, so the palette sets the limit. The Groups slider,
+// share-link validation and the render shader's palette all follow it.
+export const MAX_GROUPS = PALETTE.length;
 
 export const COLLISION_R = 8;
 // Stir area radius in CSS pixels on screen; world size follows the zoom
